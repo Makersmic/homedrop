@@ -2,9 +2,15 @@
 # Tests for www/cgi-bin/api. Runs the real CGI against a throw-away data folder.
 #   ./tests/run.sh      (runs this plus JS syntax checks)
 cd "$(dirname "$0")/.." || exit 1
-API="$PWD/www/cgi-bin/api"
+API="${API:-$PWD/www/cgi-bin/api}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOMEDROP_ROOT="$T/data"
+
+# Run the API the way the router does: a PATH holding ONLY the commands that exist in the
+# firmware's BusyBox (tests/router-applets.txt, read from the real LEDE 17.01.7 image).
+# Catches "command not found on the router" bugs (stat, cksum, od, flock are absent there).
+OW="$T/ow"; mkdir -p "$OW"
+while read -r a; do p=$(command -v "$a" 2>/dev/null); case "$p" in /*) ln -sf "$p" "$OW/$a" ;; esac; done < tests/router-applets.txt
 pass=0; fail=0
 ok()   { pass=$((pass+1)); }
 no()   { fail=$((fail+1)); echo "  FAIL: $1"; }
@@ -17,9 +23,9 @@ call() {
   local m="$1" q="$2" body="$3"; shift 3
   local len=0; [ -n "$body" ] && len=$(stat -c %s "$body")
   if [ -n "$body" ]; then
-    OUT=$(env REQUEST_METHOD="$m" QUERY_STRING="$q" CONTENT_LENGTH="$len" HTTP_X_REQUESTED_WITH=t "$@" sh "$API" < "$body")
+    OUT=$(env -i PATH="$OW" HOMEDROP_ROOT="$HOMEDROP_ROOT" REQUEST_METHOD="$m" QUERY_STRING="$q" CONTENT_LENGTH="$len" HTTP_X_REQUESTED_WITH=t "$@" /bin/sh "$API" < "$body")
   else
-    OUT=$(env REQUEST_METHOD="$m" QUERY_STRING="$q" CONTENT_LENGTH=0 HTTP_X_REQUESTED_WITH=t "$@" sh "$API" < /dev/null)
+    OUT=$(env -i PATH="$OW" HOMEDROP_ROOT="$HOMEDROP_ROOT" REQUEST_METHOD="$m" QUERY_STRING="$q" CONTENT_LENGTH=0 HTTP_X_REQUESTED_WITH=t "$@" /bin/sh "$API" < /dev/null)
   fi
 }
 post() { call POST "$@"; }
@@ -28,6 +34,14 @@ body() { printf '%s' "$OUT" | sed '1,/^\r\{0,1\}$/d'; }   # response body only
 hdr()  { printf '%s' "$OUT" | tr -d '\r' | sed -n "s/^$1: //p"; }
 status(){ printf '%s' "$OUT" | tr -d '\r' | sed -n 's/^Status: //p'; }
 F() { printf '%s' "$2" > "$T/$1"; echo "$T/$1"; }
+
+echo "router-like environment"
+for missing in stat cksum od flock mountpoint; do
+  env -i PATH="$OW" /bin/sh -c "command -v $missing" >/dev/null 2>&1 && no "$missing must NOT exist in the router PATH" || ok
+done
+for needed in wc head tail tr md5sum date find df awk sed cut tar gzip; do
+  env -i PATH="$OW" /bin/sh -c "command -v $needed" >/dev/null 2>&1 && ok || no "$needed should exist in the router PATH"
+done
 
 echo "files"
 post "a=upload&name=a%20b.txt" "$(F f1 hello)"; has "upload ok" "$(body)" '"name":"a b.txt"'
@@ -98,6 +112,12 @@ post "a=delete&name=x" "" ; eq "delete needs pin" "$(status)" "401 Unauthorized"
 get "a=get&n=notes"; has "reads stay open" "$(body)" '[]'
 rm "$T/data/appdata/.pin"
 post "a=put&n=notes" "$(F n '[]')"; has "pin removed -> open" "$(body)" '"ok":true'
+
+echo "storage guard"
+# no HOMEDROP_ROOT and nothing mounted at /mnt/data -> must refuse AND create nothing
+G=$(env -i PATH="$OW" REQUEST_METHOD=GET QUERY_STRING='a=list' CONTENT_LENGTH=0 /bin/sh "$API")
+has "refuses when drive missing" "$G" "storage not mounted"
+[ ! -e /mnt/data ] && ok || no "must not create /mnt/data on the flash"
 
 echo; echo "api tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

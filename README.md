@@ -25,46 +25,54 @@ password-protected Wi-Fi network bridged onto it, and serves a web page at
 Everything is stored on the USB drive (`/mnt/data/share`, `/mnt/data/appdata/*.json`).
 No internet is needed once installed.
 
-## Heads-up: this is not the PirateBox firmware
-The original PirateBox image is gone with your lost drive, and it was built to
-be an open, isolated, anonymous box: the opposite of what you want. We start from
-plain OpenWrt instead. **Official OpenWrt support for the MR3020 v1 stopped at
-19.07.10** (4 MB flash / 32 MB RAM), so the router uses that release, with the USB
-drive as its extra system storage ("extroot").
+## Heads-up: what's different from the old PirateBox
+The original PirateBox image is gone with your lost drive, and it was built to be an open,
+isolated, anonymous box: the opposite of what you want. HomeDrop is its own firmware.
 
-Consequence: the drive set up in step 1 is part of the router. Another drive can
-act as the *data* drive (any ext4 partition labelled `HOMEDATA`), but if the
-system drive is removed the router falls back to bare flash and the web app
-disappears until it's plugged back in. Prepare a spare drive with step 1 if you
-want a backup.
+**Why a custom firmware image:** the MR3020 v1 has only **4 MB of flash**. Official OpenWrt
+stopped building for it after **LEDE 17.01.7** (2019), and that stock image leaves about 320 KB free,
+too little to add the USB-storage drivers afterwards (they need about 360 KB). So
+`setup/build-image.sh` builds a trimmed 17.01.7 image: **no LuCI web admin** (saves ~1 MB),
+**with** USB storage + ext4/FAT drivers, the HomeDrop app, and a first-boot script that configures the
+network and Wi-Fi for you. Flash it, plug the router into your home router, done.
 
-Check your hardware revision first (label on the underside): v1.x is the 4 MB
-model this targets. A v2 (different SoC/flash) needs a different image.
+- The system lives in the router's flash; the USB drive is **just storage** (any ext4 or FAT32
+  drive labelled `HOMEDATA`; swap it any time).
+- 17.01.7 is old and gets no security updates. That's acceptable for a box that never faces the
+  internet (never forward a port to it), but it's one more reason to keep it on your home network only.
+- Admin is by SSH (`ssh root@homedrop`) with the password you choose at build time. There is no web admin.
+- If a bad setting ever locks you out: hold the reset button while it boots (OpenWrt "failsafe").
+
+Check your hardware revision first (label on the underside): **v1.x** is the 4 MB model this
+targets. A v2 (different chip/flash) needs a different image.
 
 ## Steps
-1. **Prep the drive** (on your desktop, destroys the drive's contents):
-   `sudo ./setup/1-prep-usb.sh /dev/sdX`
-   Gives a 1 GiB system partition and a data partition using the rest. Works with
-   your 16 GB DataTraveler G3s, or any larger drive.
-2. **Flash OpenWrt 19.07.10** for the TL-MR3020 v1 from
-   https://downloads.openwrt.org/releases/19.07.10/targets/ath79/tiny/
-   (or `ar71xx/tiny` if ath79 doesn't list it). Use the `factory` image from the stock TP-Link
-   web UI, or `sysupgrade` from an existing OpenWrt/PirateBox. Verify the checksum.
-3. **Extroot**: plug the drive in, give the router internet (connect its Ethernet
-   to your home router; it will get DHCP on the default 192.168.1.x or its
-   DHCP address, then `ssh root@<ip>`), copy `setup/2-extroot.sh` over
-   (`scp`), run `sh 2-extroot.sh`. It reboots.
-   Verify: `df -h /overlay` shows the big drive and `df -h /mnt/data` the data partition.
-4. **Configure**: `sh 3-configure.sh "HomeDrop" "your-wifi-password"`, after
-   `passwd` to set a root password. It reboots into AP mode.
-5. **Install the app** (from this folder on your desktop; use the router's new IP):
-   `./setup/deploy.sh <router-ip>` runs the tests, copies everything, sets permissions and the
-   `files`/`photos`/`thumbs` links.
-6. Open `http://<router-ip>/` from a phone.
+1. **Prep the drive** (on your desktop; erases the drive): `sudo ./setup/1-prep-usb.sh /dev/sdX`
+   (ext4, labelled HOMEDATA; `... /dev/sdX vfat` for FAT32). Works with your 16 GB DataTraveler G3s.
+2. **Build the firmware** (desktop, needs internet, a couple of minutes): `./setup/build-image.sh`
+   Asks for the Wi-Fi name and password, an admin password, and your country code. It downloads
+   OpenWrt's official Image Builder, **verifies its checksum**, and writes
+   `firmware/homedrop-mr3020-factory.bin` and `-sysupgrade.bin` (keep these private: they contain
+   your Wi-Fi password).
+3. **Flash it** (see "Flashing" below).
+4. **Plug in**: put the prepared drive in the router's USB port and connect its Ethernet port to your
+   home router. After about two minutes the **HomeDrop** Wi-Fi network appears and
+   `http://homedrop/` (or the address your home router shows for "homedrop") opens the app.
+   Give it a **DHCP reservation** in your home router so the address never changes.
 
-Give the router a **DHCP reservation** in your home router so its address never changes.
-`http://homedrop/` works only if your home router registers DHCP hostnames in DNS
-(many do); otherwise use the IP.
+### Flashing
+- **Currently running PirateBox / OpenWrt** (what you said it had): from a computer on its network,
+  `scp -O firmware/homedrop-mr3020-sysupgrade.bin root@192.168.1.1:/tmp/` then
+  `ssh root@192.168.1.1 'sysupgrade -n /tmp/homedrop-mr3020-sysupgrade.bin'`
+  (or LuCI's *System, Backup / Flash Firmware*, untick "Keep settings"). Use the **sysupgrade** file.
+- **Still on TP-Link's original firmware:** log in to its web page (usually `192.168.0.254`),
+  *System Tools, Firmware Upgrade*, and choose the **factory** file.
+- Use a **wired connection** to the router while flashing, and **do not unplug it** until it has
+  rebooted by itself (3 minutes). While flashing, this router's own IP is `192.168.1.1` (or
+  `192.168.0.254`), which clashes with a typical home network: **disconnect it from your home
+  router and connect only your computer to it**, then plug it into your home router afterwards.
+
+Updating the app later (no re-flash needed): `./setup/deploy.sh <router-ip>`.
 
 ## iPhone: dropping photos cleanly
 - **In the page:** tap **＋ Add photos & files**. iOS offers Photo Library, Take Photo or
@@ -107,12 +115,11 @@ See **OPERATIONS.md**: backups (`setup/backup.sh`), restore and recovery, the ho
   guest dropped them.
 - Set a root password (step 4) and keep ssh on the LAN only.
 
-## Untested
-I haven't run this on hardware. Things most likely to need a tweak on the
-real device: the 19.07 download path, `ath79` vs `ar71xx` naming, the radio name
-(`radio0`), and whether `kmod-fs-exfat` exists if you want exFAT data drives
-(ext4 is the tested-in-theory default). Send me any error text and I'll fix the scripts.
-
+## Untested (not yet run on the real router)
+The server script was tested against the router's actual command set (read from the firmware image
+itself), and the first-boot script was tested with a recording stand-in for `uci`, but nothing has run
+on real hardware yet. Most likely to need a tweak: the Wi-Fi radio name (`radio0`), the automount of the
+`HOMEDATA` label, and the image size. Send me any error text and I'll fix the scripts.
 ## Possible upgrades
 Shared PIN login, photo thumbnails, per-person colours on the calendar,
 iCal export so phones can subscribe, mDNS (`homedrop.local`), a nightly

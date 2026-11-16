@@ -11,7 +11,7 @@ os.makedirs(os.path.join(DATA, "share"), exist_ok=True)
 os.makedirs(os.path.join(DATA, "appdata"), exist_ok=True)
 SCRIPT = os.path.join(tempfile.mkdtemp(), "api")
 with open(os.path.join(WWW, "cgi-bin", "api")) as f:
-    open(SCRIPT, "w").write(f.read().replace("/mnt/data", DATA))
+    open(SCRIPT, "w").write(f.read())
 os.chmod(SCRIPT, 0o755)
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png"}
 
@@ -22,7 +22,7 @@ class H(BaseHTTPRequestHandler):
         u = urlsplit(self.path); p = unquote(u.path)
         if p.startswith("/cgi-bin/api"):
             n = int(self.headers.get("Content-Length") or 0)
-            env = dict(os.environ, REQUEST_METHOD=self.command, QUERY_STRING=u.query, CONTENT_LENGTH=str(n))
+            env = dict(os.environ, HOMEDROP_ROOT=DATA, REQUEST_METHOD=self.command, QUERY_STRING=u.query, CONTENT_LENGTH=str(n))
             if self.headers.get("X-Requested-With"): env["HTTP_X_REQUESTED_WITH"] = self.headers["X-Requested-With"]
             if self.headers.get("X-Pin"): env["HTTP_X_PIN"] = self.headers["X-Pin"]
             pr = subprocess.Popen(["sh", SCRIPT], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)

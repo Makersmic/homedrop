@@ -1,0 +1,5 @@
+# HomeDrop housekeeping (only runs while the data drive is mounted)
+# 03:30  empty Trash items older than 30 days
+30 3 * * * grep -q ' /mnt/data ' /proc/mounts && find /mnt/data/trash -type f -mtime +30 -exec rm -f {} \;
+# 03:45  rolling 7-day copy of calendar/lists/notes (protects against one corrupted file)
+45 3 * * * grep -q ' /mnt/data ' /proc/mounts && mkdir -p /mnt/data/backups && tar -cf - -C /mnt/data appdata | gzip > /mnt/data/backups/appdata-$(date +\%a).tgz

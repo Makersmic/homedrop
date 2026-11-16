@@ -53,20 +53,32 @@ Restore a single calendar/list file from the router's own rolling copies:
 
 ## 3. If the router or its drive dies
 
-1. Keep a **spare prepared drive** (README step 1) and the **OpenWrt 19.07.10 image + checksum**
-   saved somewhere safe. Official downloads for this old router will not stay up forever.
-2. Flash, run steps 2–4 of the README, `./setup/deploy.sh <ip>`, then restore from the latest snapshot.
-3. The drive holds the router's system files (extroot). If the system drive is unplugged the
-   router boots into bare flash and the web app is gone until the drive returns. Nothing is lost.
-4. Unclean power-offs can leave the ext4 drive needing a check. On a PC: `sudo fsck.ext4 -f /dev/sdX1`
-   and `/dev/sdX2`.
+The system (firmware, network, Wi-Fi, the app) lives in the router's **flash**; the USB drive only
+holds your data. So the two failures are independent:
+
+- **Drive dies or fills up:** prepare another (README step 1), plug it in, restore the latest backup
+  snapshot onto it (section 2). The router needs no changes.
+- **Router dies or is reset:** keep **`firmware/homedrop-mr3020-sysupgrade.bin`** and its checksum file
+  somewhere safe (they are git-ignored on purpose; they hold your Wi-Fi password). Re-flash, plug in
+  the same drive; nothing on it is touched. If you lost the file, `./setup/build-image.sh` rebuilds it
+  (OpenWrt's Image Builder for 17.01.7 stays downloadable for now; save a copy of the `.tar.xz` from
+  `firmware/build/` as insurance, since official downloads for this old router will not last forever).
+- **Locked out / bad settings:** hold the reset button while the router boots (failsafe mode),
+  then `ssh root@192.168.1.1` from a computer cabled directly to it and run `firstboot -y && reboot`.
+- **Unclean power-offs** can leave the ext4 drive needing a check. On a PC:
+  `sudo fsck.ext4 -f /dev/sdX1`.
+- **The app says "storage not mounted":** the drive isn't mounted at `/mnt/data`. Check it is plugged
+  in, labelled `HOMEDATA`, and formatted ext4 or FAT32. `ssh root@homedrop 'block info; mount | grep data'`
+  shows what the router sees.
 
 ## 4. Security checklist (do these once)
 
-- [ ] `passwd` on the router (root password) and switch SSH to keys only
+- [ ] The admin (root) password is the one you chose in `build-image.sh`; change it any time with `passwd` over SSH.
+      This router's SSH server is old: if `ssh` complains about algorithms, add
+      `-o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1` (`deploy.sh` already does)
 - [ ] Never forward a port from your internet router to HomeDrop (plain HTTP, no real login)
 - [ ] Wi-Fi uses WPA2 with a long password; consider a **guest** network for visitors' phones
-- [ ] Optional household PIN: `scp setup/set-pin.sh root@IP:/tmp/ && ssh root@IP 'sh /tmp/set-pin.sh 4821'`
+- [ ] Optional household PIN: `ssh root@IP 'sh -s 4821' < setup/set-pin.sh`
   (remove with no argument). It guards *changes*; anyone on your network can still *read*, and
   file download links themselves are not password-protected.
 - [ ] iOS Shortcut: if you set a PIN, add header `X-Pin` = your PIN to the "Get Contents of URL" action

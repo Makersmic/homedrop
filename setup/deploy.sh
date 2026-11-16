@@ -1,15 +1,16 @@
 #!/bin/bash
-# Run on your DESKTOP: copy the web app to the router and fix permissions/links.
+# Run on your DESKTOP: push app updates to a router that is already running HomeDrop.
 #   ./setup/deploy.sh <router-ip>
-# Runs the test suite first and refuses to deploy if anything fails.
+# (A freshly flashed image already contains the app; use this after you change the code.)
+# Runs the tests first and refuses to deploy if anything fails. Uses tar over ssh because the
+# router's SSH server (dropbear 2017) has no sftp.
 set -euo pipefail
 host="${1:?usage: $0 <router-ip>}"
 cd "$(dirname "$0")/.."
 bash tests/run.sh
+# very old SSH server: allow the legacy algorithms it speaks (harmless on a home LAN)
+SSH=(ssh -o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1 "root@$host")
 echo "Deploying to root@$host ..."
-scp -O -r www/* "root@$host:/www/"
-ssh "root@$host" 'chmod +x /www/cgi-bin/api
-  mkdir -p /mnt/data/share /mnt/data/appdata /mnt/data/photos /mnt/data/thumbs /mnt/data/trash
-  ln -sfn /mnt/data/share /www/files; ln -sfn /mnt/data/photos /www/photos; ln -sfn /mnt/data/thumbs /www/thumbs
-  /www/cgi-bin/api < /dev/null >/dev/null 2>&1 || true'
+tar -C www -cf - . | "${SSH[@]}" 'tar -C /www -xf - && chmod +x /www/cgi-bin/api
+  ln -sfn /mnt/data/share /www/files; ln -sfn /mnt/data/photos /www/photos; ln -sfn /mnt/data/thumbs /www/thumbs'
 echo "Done. Open http://$host/"

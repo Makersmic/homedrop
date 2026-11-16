@@ -1,0 +1,73 @@
+#!/bin/sh
+# HomeDrop first-boot setup. OpenWrt runs this ONCE on the first boot of a fresh flash, then deletes it.
+# It turns the router into a "dumb access point" on your home network:
+#   - Ethernet = DHCP client (your home router hands it an address)
+#   - Wi-Fi AP bridged onto that same network (phones get addresses from your home router)
+#   - the USB drive labelled HOMEDATA mounts at /mnt/data
+# Settings come from /etc/homedrop.conf, which build-image.sh writes into the image.
+ETC=${ETC:-/etc}
+[ -f "$ETC/homedrop.conf" ] || exit 0
+. "$ETC/homedrop.conf"      # HD_SSID HD_PASS HD_HOSTNAME HD_COUNTRY HD_ROOTHASH
+
+# root password (a hash made at build time; never the plain text)
+if [ -n "$HD_ROOTHASH" ] && [ -f "$ETC/shadow" ]; then
+  sed -i "s|^root:[^:]*:|root:$HD_ROOTHASH:|" "$ETC/shadow"
+fi
+
+uci set system.@system[0].hostname="$HD_HOSTNAME"
+
+# --- network: one port, DHCP client, no routing ---
+uci -q delete network.wan
+uci -q delete network.wan6
+uci -q delete network.globals.ula_prefix
+uci set network.lan.type=bridge
+uci set network.lan.proto=dhcp
+for k in ipaddr netmask gateway dns ip6assign ip6hint; do uci -q delete network.lan.$k; done
+uci set network.lan.hostname="$HD_HOSTNAME"
+
+# --- no DHCP server here: your home router keeps that job ---
+uci set dhcp.lan.ignore=1
+uci -q delete dhcp.lan.dhcpv6
+uci -q delete dhcp.lan.ra
+[ -x "$ETC/init.d/odhcpd" ] && "$ETC/init.d/odhcpd" disable
+
+# --- Wi-Fi access point (WPA2), bridged into lan ---
+uci set wireless.radio0.disabled=0
+uci set wireless.radio0.country="$HD_COUNTRY"
+uci set wireless.radio0.channel=auto
+uci set "wireless.@wifi-iface[0].network=lan"
+uci set "wireless.@wifi-iface[0].mode=ap"
+uci set "wireless.@wifi-iface[0].ssid=$HD_SSID"
+uci set "wireless.@wifi-iface[0].encryption=psk2+ccmp"
+uci set "wireless.@wifi-iface[0].key=$HD_PASS"
+
+# --- web server: long uploads, a few parallel requests, no directory listings ---
+uci set uhttpd.main.no_dirlist=1
+uci set uhttpd.main.max_requests=6
+uci set uhttpd.main.script_timeout=3600
+uci set uhttpd.main.network_timeout=300
+uci -q delete uhttpd.main.listen_https
+uci -q delete uhttpd.main.lua_prefix
+uci -q delete uhttpd.main.lua_handler
+uci -q delete uhttpd.main.ubus_prefix
+
+# --- storage: any ext4 (or FAT32) drive labelled HOMEDATA mounts at /mnt/data ---
+mkdir -p /mnt/data 2>/dev/null
+touch "$ETC/config/fstab"
+if ! uci -q get fstab.@global[0] >/dev/null; then
+  uci add fstab global >/dev/null
+fi
+uci set fstab.@global[0].auto_mount=1
+uci set fstab.@global[0].anon_mount=0
+uci set fstab.@global[0].check_fs=0
+uci -q delete fstab.homedata
+uci set fstab.homedata=mount
+uci set fstab.homedata.label=HOMEDATA
+uci set fstab.homedata.target=/mnt/data
+uci set fstab.homedata.enabled=1
+
+uci commit
+
+[ -x "$ETC/init.d/cron" ] && "$ETC/init.d/cron" enable
+rm -f "$ETC/homedrop.conf"          # it held the Wi-Fi password; the settings now live in /etc/config
+exit 0

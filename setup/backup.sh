@@ -10,7 +10,8 @@ dest="${2:-$HOME/homedrop-backups}"
 keep="${KEEP:-14}"
 stamp="$(date +%F-%H%M)"
 snap="$dest/$stamp"
-ssh_opts=(-o BatchMode=yes -o ConnectTimeout=8)
+# the router's SSH server is very old: allow the legacy algorithms it speaks
+ssh_opts=(-o BatchMode=yes -o ConnectTimeout=8 -o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1)
 mkdir -p "$snap"
 echo "Backing up root@$host -> $snap"
 

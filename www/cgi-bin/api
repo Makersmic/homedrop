@@ -7,6 +7,9 @@
 #  Data      get&n=<store> | put&n=<store>[&base=<version>] | summary
 #  Calendar  ics[&cal=<id|all>] | putics&cal=<id|all>
 #
+# Written for the router's BusyBox (OpenWrt/LEDE): it has NO stat, cksum, od, flock,
+# mountpoint, and find has no "-exec ... {} +". Use only wc/head/tail/tr/md5sum/date/find.
+#
 # Every POST needs header X-Requested-With (basic CSRF guard). If the file
 # <data>/appdata/.pin exists, every POST must also send a matching X-Pin header.
 # Reads stay open to the LAN (they are also used by calendar subscriptions).
@@ -51,7 +54,26 @@ safe_name() { # sets global $n to the decoded name, or replies with an error (ru
 
 store_ok() { case " $STORES " in *" $1 "*) return 0 ;; esac; return 1; }
 store() { if [ -f "$DATA/$1.json" ]; then cat "$DATA/$1.json"; else printf '[]'; fi; }
-ver() { if [ -f "$1" ]; then cksum < "$1" | cut -d' ' -f1; else echo 0; fi; }
+ver() { if [ -f "$1" ]; then md5sum < "$1" | cut -d' ' -f1; else echo 0; fi; }
+fsize() { wc -c < "$1" | tr -d ' '; }
+mtime() { date -r "$1" +%s 2>/dev/null || echo 0; }
+# first-bytes checks without od/hexdump/stat (counting bytes is newline-safe)
+is_jpeg() {
+  [ "$(head -c2 "$1" | wc -c | tr -d ' ')" = 2 ] &&
+  [ "$(head -c1 "$1" | tr -cd '\377' | wc -c | tr -d ' ')" = 1 ] &&
+  [ "$(head -c2 "$1" | tail -c1 | tr -cd '\330' | wc -c | tr -d ' ')" = 1 ]
+}
+ascii_at() { head -c "$2" "$1" | tail -c "$3" | tr -cd 'A-Za-z0-9 '; }   # file end count
+sniff_ext() {
+  if is_jpeg "$1"; then echo jpg; return; fi
+  [ "$(ascii_at "$1" 4 3)" = PNG ] && { echo png; return; }
+  [ "$(ascii_at "$1" 3 3)" = GIF ] && { echo gif; return; }
+  if [ "$(ascii_at "$1" 8 4)" = ftyp ]; then
+    case "$(ascii_at "$1" 12 4)" in heic|heix|mif1) echo heic ;; "qt  ") echo mov ;; *) echo mp4 ;; esac
+    return
+  fi
+  echo bin
+}
 count_files() { c=0; for f in "$1"/*; do [ -f "$f" ] && c=$((c + 1)); done; echo $c; }
 unique_dest() { # dir name -> echoes a non-colliding path (foo.jpg -> foo (2).jpg)
   d="$1/$2"; i=2; b="${2%.*}"; x=""
@@ -62,6 +84,11 @@ unique_dest() { # dir name -> echoes a non-colliding path (foo.jpg -> foo (2).jp
 safe_cal() { case "$1" in ""|*[!A-Za-z0-9_-]*) bad "invalid calendar id" ;; esac; }
 EMPTY_ICS='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//HomeDrop//EN\r\nEND:VCALENDAR\r\n'
 
+# On the router the data drive must really be mounted. Otherwise mkdir below would quietly
+# fill the router's tiny flash instead. (HOMEDROP_ROOT is only set by tests and the local mock.)
+if [ -z "$HOMEDROP_ROOT" ] && ! grep -q " $ROOT " /proc/mounts 2>/dev/null; then
+  reply "503 Service Unavailable" '{"error":"storage not mounted - plug in the HomeDrop drive"}'
+fi
 mkdir -p "$SHARE" "$DATA" "$PHOTOS" "$THUMBS" "$TRASH" 2>/dev/null
 [ -d "$SHARE" ] && [ -w "$SHARE" ] || reply "503 Service Unavailable" '{"error":"storage not mounted"}'
 
@@ -70,10 +97,9 @@ list)
   out=""
   for f in "$SHARE"/*; do
     [ -f "$f" ] || continue
-    set -- $(stat -c '%s %Y' "$f")
-    b=$(basename "$f")
+    b=${f##*/}
     th=false; [ -f "$THUMBS/$b.jpg" ] && th=true
-    out="$out{\"name\":\"$(esc "$b")\",\"size\":$1,\"mtime\":$2,\"thumb\":$th},"
+    out="$out{\"name\":\"$(esc "$b")\",\"size\":$(fsize "$f"),\"mtime\":$(mtime "$f"),\"thumb\":$th},"
   done
   free=$(df -k "$SHARE" | awk 'NR==2{print $4*1024}')
   reply "200 OK" "{\"free\":${free:-0},\"files\":[${out%,}]}"
@@ -91,19 +117,9 @@ upload)
   [ $((len / 1024 + 1)) -lt "${free:-0}" ] || reply "507 Insufficient Storage" '{"error":"drive is full (try emptying the Trash)"}'
   tmp="$SHARE/.up.$$"
   head -c "$len" > "$tmp"
-  if [ "$(stat -c %s "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
+  if [ "$(fsize "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
   if [ -z "$nm" ]; then
-    magic=$(head -c 12 "$tmp" | od -An -tx1 | tr -d ' \n')
-    case "$magic" in
-      ffd8*) ext=jpg ;;
-      89504e47*) ext=png ;;
-      47494638*) ext=gif ;;
-      ????????6674797068656963*|????????6674797068656978*|????????667479706d696631*) ext=heic ;;
-      ????????6674797071742020*) ext=mov ;;
-      ????????66747970*) ext=mp4 ;;
-      *) ext=bin ;;
-    esac
-    n="upload-$(date +%Y%m%d-%H%M%S).$ext"
+    n="upload-$(date +%Y%m%d-%H%M%S).$(sniff_ext "$tmp")"
   fi
   dest=$(unique_dest "$SHARE" "$n")
   mv "$tmp" "$dest"
@@ -121,13 +137,12 @@ delete)   # moves to Trash; nothing is destroyed here
   reply "200 OK" "{\"ok\":true,\"id\":\"$(esc "$id")\"}"
   ;;
 trash)
-  find "$TRASH" -type f -mtime +30 -exec rm -f {} + 2>/dev/null   # auto-empty after 30 days
+  find "$TRASH" -type f -mtime +30 -exec rm -f {} \; 2>/dev/null   # auto-empty after 30 days
   out=""
   for f in "$TRASH"/*; do
     [ -f "$f" ] || continue
-    id=$(basename "$f")
-    sz=$(stat -c %s "$f")
-    out="$out{\"id\":\"$(esc "$id")\",\"name\":\"$(esc "${id#*__}")\",\"deleted\":${id%%__*},\"size\":$sz},"
+    id=${f##*/}
+    out="$out{\"id\":\"$(esc "$id")\",\"name\":\"$(esc "${id#*__}")\",\"deleted\":${id%%__*},\"size\":$(fsize "$f")},"
   done
   reply "200 OK" "{\"items\":[${out%,}]}"
   ;;
@@ -148,7 +163,7 @@ purge)
   ;;
 emptytrash)
   need_xhr
-  find "$TRASH" -type f -exec rm -f {} + 2>/dev/null
+  find "$TRASH" -type f -exec rm -f {} \; 2>/dev/null
   reply "200 OK" '{"ok":true}'
   ;;
 thumb)
@@ -159,7 +174,7 @@ thumb)
   [ "$len" -gt 0 ] && [ "$len" -le 524288 ] || bad "thumbnail must be under 512 KB"
   tmp="$THUMBS/.up.$$"
   head -c "$len" > "$tmp"
-  if [ "$(head -c2 "$tmp" | od -An -tx1 | tr -d ' \n')" != "ffd8" ]; then rm -f "$tmp"; bad "not a JPEG"; fi
+  if ! is_jpeg "$tmp"; then rm -f "$tmp"; bad "not a JPEG"; fi
   mv "$tmp" "$THUMBS/$n.jpg"
   reply "200 OK" '{"ok":true}'
   ;;
@@ -171,9 +186,9 @@ photo)
   [ $((len / 1024 + 1)) -lt "${free:-0}" ] || reply "507 Insufficient Storage" '{"error":"drive is full"}'
   tmp="$PHOTOS/.up.$$"
   head -c "$len" > "$tmp"
-  if [ "$(stat -c %s "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
+  if [ "$(fsize "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
   # JPEG only (the page converts everything to JPEG before sending)
-  if [ "$(head -c2 "$tmp" | od -An -tx1 | tr -d ' \n')" != "ffd8" ]; then rm -f "$tmp"; bad "not a JPEG"; fi
+  if ! is_jpeg "$tmp"; then rm -f "$tmp"; bad "not a JPEG"; fi
   nm="$(date +%s)-$$"; i=0
   while [ -e "$PHOTOS/$nm.jpg" ]; do i=$((i + 1)); nm="$nm-$i"; done
   mv "$tmp" "$PHOTOS/$nm.jpg"

@@ -3,3 +3,5 @@ mock/data/
 UI Inspiration/
 *.tgz
 node_modules/
+# firmware images contain your Wi-Fi password and admin password hash: never commit them
+firmware/
