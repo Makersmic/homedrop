@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#efe6d2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HomeDrop">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>HomeDrop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+<header>
+  <div class="top"><h1>HomeDrop<i>.</i></h1><div class="tag" id="today"></div><div class="stats" id="stats"></div></div>
+</header>
+<nav role="tablist" aria-orientation="vertical" id="tabs"></nav>
+<main>
+  <div id="err" role="alert"></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <button id="kioskx" class="kx" hidden>✕ Exit wall display</button>
+
+  <div id="lb" hidden>
+    <button class="lbb" id="lbx" aria-label="Close">✕</button>
+    <button class="lbb" id="lbp" aria-label="Previous">‹</button>
+    <img id="lbi" alt="">
+    <button class="lbb" id="lbn" aria-label="Next">›</button>
+    <div class="lbc"><span class="grow" id="lbt"></span><a id="lbd" download>Download</a><button id="lbdel">Delete</button></div>
+  </div>
+
+  <div id="frame" hidden>
+    <img class="fl" id="fa" alt=""><img class="fl" id="fb" alt="">
+    <div class="fclock" id="fclock"></div>
+    <button class="lbb" id="fx" aria-label="Exit slideshow">✕</button>
+  </div>
+
+  <section id="t-today"></section>
+
+  <section id="t-files" hidden>
+    <div class="card">
+      <label class="bigbtn" for="pick">＋ Add photos &amp; files</label>
+      <input id="pick" type="file" multiple hidden>
+      <div class="drop" id="drop">…or drop files here</div>
+      <label class="opt"><input type="checkbox" id="shrink"> Shrink photos first (smaller &amp; fast; also turns iPhone HEIC into JPEG)</label>
+      <div class="up" id="up"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><strong>Shared files</strong><span class="mute" id="free"></span></div>
+      <ul class="list" id="files"></ul>
+    </div>
+    <div class="card" id="trashcard" hidden></div>
+  </section>
+
+  <section id="t-gallery" hidden></section>
+
+  <section id="t-calendar" hidden>
+    <div class="card">
+      <div class="chips" id="calchips"></div>
+      <div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:10px">
+        <button class="l" id="prev" aria-label="Previous month">◀</button>
+        <strong id="mlabel"></strong>
+        <button class="l" id="next" aria-label="Next month">▶</button>
+      </div>
+      <div class="cal" id="cal"></div>
+    </div>
+    <div class="card">
+      <strong id="dlabel"></strong>
+      <ul class="list" id="events"></ul>
+      <form class="row" id="evform" style="margin-top:8px">
+        <input type="text" id="evt" placeholder="New event" required maxlength="80">
+        <select id="evcal" aria-label="Calendar"></select>
+        <input type="time" id="evtime" aria-label="Time">
+        <select id="evrep" aria-label="Repeat">
+          <option value="">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option><option value="yearly">Yearly</option>
+        </select>
+        <input type="text" id="evwho" placeholder="Who" maxlength="20" style="flex:0 1 90px">
+        <button class="p">Add</button>
+      </form>
+      <details class="mgr"><summary>Manage calendars</summary>
+        <ul class="list" id="calmgr"></ul>
+        <form class="row" id="calform" style="margin-top:8px">
+          <input type="text" id="calname" placeholder="New calendar (e.g. Mia school)" required maxlength="30">
+          <select id="calcolor" aria-label="Colour"></select>
+          <button class="p">Create</button>
+        </form>
+      </details>
+      <details class="mgr" id="subdet"><summary>Show these in your phone's calendar app</summary>
+        <div id="subbox"></div>
+      </details>
+    </div>
+  </section>
+
+  <section id="t-weather" hidden></section>
+  <section id="t-shopping" hidden></section>
+  <section id="t-chores" hidden></section>
+  <section id="t-recipes" hidden></section>
+  <section id="t-notes" hidden></section>
+  <section id="t-info" hidden></section>
+</main>
+</div>
+
+<script src="qr.js"></script>
+<script src="app.js"></script>
+<script src="features.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>

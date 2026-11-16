@@ -1,0 +1,238 @@
+#!/bin/sh
+# HomeDrop API (busybox ash). One CGI, several actions via ?a=
+#
+#  Files     list | upload&name= | delete&name= (-> Trash) | thumb&name=
+#  Trash     trash | restore&id= | purge&id= | emptytrash
+#  Photos    photo | delphoto&name=      (recipe photos)
+#  Data      get&n=<store> | put&n=<store>[&base=<version>] | summary
+#  Calendar  ics[&cal=<id|all>] | putics&cal=<id|all>
+#
+# Every POST needs header X-Requested-With (basic CSRF guard). If the file
+# <data>/appdata/.pin exists, every POST must also send a matching X-Pin header.
+# Reads stay open to the LAN (they are also used by calendar subscriptions).
+
+ROOT=${HOMEDROP_ROOT:-/mnt/data}
+SHARE=$ROOT/share
+DATA=$ROOT/appdata
+PHOTOS=$ROOT/photos
+THUMBS=$ROOT/thumbs
+TRASH=$ROOT/trash
+MAXPHOTO=4194304
+MAXJSON=524288
+STORES="calendar calendars shopping chores notes recipes weather info"
+
+param() { printf '%s' "$QUERY_STRING" | tr '&' '\n' | sed -n "s/^$1=//p" | head -n1; }
+urldecode() { printf '%b' "$(printf '%s' "$1" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')"; }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g;s/"/\\"/g'; }
+
+reply() { # status, body [, extra header line]
+  printf 'Status: %s\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n' "$1"
+  [ -n "$3" ] && printf '%s\r\n' "$3"
+  printf '\r\n%s\n' "$2"
+  exit 0
+}
+bad() { reply "400 Bad Request" "{\"error\":\"$1\"}"; }
+
+need_xhr() {
+  [ -n "$HTTP_X_REQUESTED_WITH" ] && [ "$REQUEST_METHOD" = POST ] || bad "POST with X-Requested-With required"
+  if [ -s "$DATA/.pin" ]; then
+    [ "$HTTP_X_PIN" = "$(cat "$DATA/.pin")" ] || reply "401 Unauthorized" '{"error":"pin required"}'
+  fi
+}
+
+safe_name() { # sets global $n to the decoded name, or replies with an error (runs in main shell)
+  n=$(urldecode "$1")
+  case "$n" in
+    ""|.*|*/*|*"
+"*) bad "invalid file name" ;;
+  esac
+  [ ${#n} -le 220 ] || bad "name too long"
+}
+
+store_ok() { case " $STORES " in *" $1 "*) return 0 ;; esac; return 1; }
+store() { if [ -f "$DATA/$1.json" ]; then cat "$DATA/$1.json"; else printf '[]'; fi; }
+ver() { if [ -f "$1" ]; then cksum < "$1" | cut -d' ' -f1; else echo 0; fi; }
+count_files() { c=0; for f in "$1"/*; do [ -f "$f" ] && c=$((c + 1)); done; echo $c; }
+unique_dest() { # dir name -> echoes a non-colliding path (foo.jpg -> foo (2).jpg)
+  d="$1/$2"; i=2; b="${2%.*}"; x=""
+  [ "$b" != "$2" ] && x=".${2##*.}"
+  while [ -e "$d" ]; do d="$1/$b ($i)$x"; i=$((i + 1)); done
+  echo "$d"
+}
+safe_cal() { case "$1" in ""|*[!A-Za-z0-9_-]*) bad "invalid calendar id" ;; esac; }
+EMPTY_ICS='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//HomeDrop//EN\r\nEND:VCALENDAR\r\n'
+
+mkdir -p "$SHARE" "$DATA" "$PHOTOS" "$THUMBS" "$TRASH" 2>/dev/null
+[ -d "$SHARE" ] && [ -w "$SHARE" ] || reply "503 Service Unavailable" '{"error":"storage not mounted"}'
+
+case "$(param a)" in
+list)
+  out=""
+  for f in "$SHARE"/*; do
+    [ -f "$f" ] || continue
+    set -- $(stat -c '%s %Y' "$f")
+    b=$(basename "$f")
+    th=false; [ -f "$THUMBS/$b.jpg" ] && th=true
+    out="$out{\"name\":\"$(esc "$b")\",\"size\":$1,\"mtime\":$2,\"thumb\":$th},"
+  done
+  free=$(df -k "$SHARE" | awk 'NR==2{print $4*1024}')
+  reply "200 OK" "{\"free\":${free:-0},\"files\":[${out%,}]}"
+  ;;
+summary)  # one request for the header tiles
+  reply "200 OK" "{\"files\":$(count_files "$SHARE"),\"trash\":$(count_files "$TRASH"),\"calendar\":$(store calendar),\"calendars\":$(store calendars),\"shopping\":$(store shopping),\"chores\":$(store chores)}"
+  ;;
+upload)
+  need_xhr
+  nm=$(param name)
+  [ -n "$nm" ] && safe_name "$nm"      # sets $n; empty name = auto-name below (iOS Shortcut)
+  len=${CONTENT_LENGTH:-0}
+  free=$(df -k "$SHARE" | awk 'NR==2{print $4}')
+  [ "$len" -gt 0 ] || bad "empty upload"
+  [ $((len / 1024 + 1)) -lt "${free:-0}" ] || reply "507 Insufficient Storage" '{"error":"drive is full (try emptying the Trash)"}'
+  tmp="$SHARE/.up.$$"
+  head -c "$len" > "$tmp"
+  if [ "$(stat -c %s "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
+  if [ -z "$nm" ]; then
+    magic=$(head -c 12 "$tmp" | od -An -tx1 | tr -d ' \n')
+    case "$magic" in
+      ffd8*) ext=jpg ;;
+      89504e47*) ext=png ;;
+      47494638*) ext=gif ;;
+      ????????6674797068656963*|????????6674797068656978*|????????667479706d696631*) ext=heic ;;
+      ????????6674797071742020*) ext=mov ;;
+      ????????66747970*) ext=mp4 ;;
+      *) ext=bin ;;
+    esac
+    n="upload-$(date +%Y%m%d-%H%M%S).$ext"
+  fi
+  dest=$(unique_dest "$SHARE" "$n")
+  mv "$tmp" "$dest"
+  reply "200 OK" "{\"ok\":true,\"name\":\"$(esc "$(basename "$dest")")\"}"
+  ;;
+delete)   # moves to Trash; nothing is destroyed here
+  need_xhr
+  safe_name "$(param name)"
+  [ -f "$SHARE/$n" ] || reply "404 Not Found" '{"error":"no such file"}'
+  id="$(date +%s)__$n"
+  [ -e "$TRASH/$id" ] && id="$(date +%s)$$__$n"
+  mv "$SHARE/$n" "$TRASH/$id" || reply "500 Internal Server Error" '{"error":"delete failed"}'
+  touch "$TRASH/$id"               # trash age counts from now, not from the photo's date
+  rm -f "$THUMBS/$n.jpg"
+  reply "200 OK" "{\"ok\":true,\"id\":\"$(esc "$id")\"}"
+  ;;
+trash)
+  find "$TRASH" -type f -mtime +30 -exec rm -f {} + 2>/dev/null   # auto-empty after 30 days
+  out=""
+  for f in "$TRASH"/*; do
+    [ -f "$f" ] || continue
+    id=$(basename "$f")
+    sz=$(stat -c %s "$f")
+    out="$out{\"id\":\"$(esc "$id")\",\"name\":\"$(esc "${id#*__}")\",\"deleted\":${id%%__*},\"size\":$sz},"
+  done
+  reply "200 OK" "{\"items\":[${out%,}]}"
+  ;;
+restore)
+  need_xhr
+  safe_name "$(param id)"
+  [ -f "$TRASH/$n" ] || reply "404 Not Found" '{"error":"not in trash"}'
+  orig="${n#*__}"
+  dest=$(unique_dest "$SHARE" "$orig")
+  mv "$TRASH/$n" "$dest"
+  reply "200 OK" "{\"ok\":true,\"name\":\"$(esc "$(basename "$dest")")\"}"
+  ;;
+purge)
+  need_xhr
+  safe_name "$(param id)"
+  rm -f "$TRASH/$n"
+  reply "200 OK" '{"ok":true}'
+  ;;
+emptytrash)
+  need_xhr
+  find "$TRASH" -type f -exec rm -f {} + 2>/dev/null
+  reply "200 OK" '{"ok":true}'
+  ;;
+thumb)
+  need_xhr
+  safe_name "$(param name)"
+  [ -f "$SHARE/$n" ] || reply "404 Not Found" '{"error":"no such file"}'
+  len=${CONTENT_LENGTH:-0}
+  [ "$len" -gt 0 ] && [ "$len" -le 524288 ] || bad "thumbnail must be under 512 KB"
+  tmp="$THUMBS/.up.$$"
+  head -c "$len" > "$tmp"
+  if [ "$(head -c2 "$tmp" | od -An -tx1 | tr -d ' \n')" != "ffd8" ]; then rm -f "$tmp"; bad "not a JPEG"; fi
+  mv "$tmp" "$THUMBS/$n.jpg"
+  reply "200 OK" '{"ok":true}'
+  ;;
+photo)
+  need_xhr
+  len=${CONTENT_LENGTH:-0}
+  [ "$len" -gt 0 ] && [ "$len" -le "$MAXPHOTO" ] || bad "photo must be under 4 MB"
+  free=$(df -k "$PHOTOS" | awk 'NR==2{print $4}')
+  [ $((len / 1024 + 1)) -lt "${free:-0}" ] || reply "507 Insufficient Storage" '{"error":"drive is full"}'
+  tmp="$PHOTOS/.up.$$"
+  head -c "$len" > "$tmp"
+  if [ "$(stat -c %s "$tmp")" -ne "$len" ]; then rm -f "$tmp"; bad "incomplete upload"; fi
+  # JPEG only (the page converts everything to JPEG before sending)
+  if [ "$(head -c2 "$tmp" | od -An -tx1 | tr -d ' \n')" != "ffd8" ]; then rm -f "$tmp"; bad "not a JPEG"; fi
+  nm="$(date +%s)-$$"; i=0
+  while [ -e "$PHOTOS/$nm.jpg" ]; do i=$((i + 1)); nm="$nm-$i"; done
+  mv "$tmp" "$PHOTOS/$nm.jpg"
+  reply "200 OK" "{\"ok\":true,\"name\":\"$nm.jpg\"}"
+  ;;
+delphoto)
+  need_xhr
+  nm=$(param name)
+  case "$nm" in ""|.*|*..*|*[!a-z0-9.-]*) bad "invalid photo name" ;; esac
+  case "$nm" in *.jpg) ;; *) bad "invalid photo name" ;; esac
+  rm -f "$PHOTOS/$nm"
+  reply "200 OK" '{"ok":true}'
+  ;;
+get)
+  s=$(param n)
+  store_ok "$s" || bad "unknown store"
+  reply "200 OK" "$(store "$s")" "X-Version: $(ver "$DATA/$s.json")"
+  ;;
+put)
+  need_xhr
+  s=$(param n); base=$(param base)
+  store_ok "$s" || bad "unknown store"
+  len=${CONTENT_LENGTH:-0}
+  [ "$len" -gt 0 ] && [ "$len" -le "$MAXJSON" ] || bad "bad size"
+  tmp="$DATA/.$s.$$"
+  head -c "$len" > "$tmp"
+  case "$(head -c1 "$tmp")" in "[") ;; *) rm -f "$tmp"; bad "not a JSON array" ;; esac
+  # Take a per-store lock (mkdir is atomic), then compare versions so two phones
+  # editing at once can't silently overwrite each other (client retries on 409).
+  lock="$DATA/.lock.$s"; tries=0
+  until mkdir "$lock" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 60 ]; then rmdir "$lock" 2>/dev/null; mkdir "$lock" 2>/dev/null && break; rm -f "$tmp"; reply "503 Service Unavailable" '{"error":"busy, try again"}'; fi
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  trap 'rmdir "$lock" 2>/dev/null; rm -f "$tmp"' EXIT
+  if [ -n "$base" ] && [ "$base" != "$(ver "$DATA/$s.json")" ]; then
+    reply "409 Conflict" '{"error":"conflict"}'
+  fi
+  mv "$tmp" "$DATA/$s.json"
+  reply "200 OK" '{"ok":true}'
+  ;;
+ics)      # calendar feed for phone calendar apps (webcal://host/cgi-bin/api?a=ics&cal=all)
+  cal=$(param cal); [ -n "$cal" ] || cal=all
+  safe_cal "$cal"
+  printf 'Status: 200 OK\r\nContent-Type: text/calendar; charset=utf-8\r\nCache-Control: no-cache\r\n\r\n'
+  if [ -f "$DATA/ics-$cal.ics" ]; then cat "$DATA/ics-$cal.ics"; else printf "$EMPTY_ICS"; fi
+  exit 0
+  ;;
+putics)   # the page generates the .ics text and stores it here
+  need_xhr
+  cal=$(param cal); safe_cal "$cal"
+  len=${CONTENT_LENGTH:-0}
+  [ "$len" -gt 0 ] && [ "$len" -le "$MAXJSON" ] || bad "bad size"
+  tmp="$DATA/.ics.$$"
+  head -c "$len" > "$tmp"
+  if [ "$(head -c15 "$tmp")" != "BEGIN:VCALENDAR" ]; then rm -f "$tmp"; bad "not an iCalendar file"; fi
+  mv "$tmp" "$DATA/ics-$cal.ics"
+  reply "200 OK" '{"ok":true}'
+  ;;
+*) bad "unknown action" ;;
+esac

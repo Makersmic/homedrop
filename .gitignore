@@ -1,0 +1,5 @@
+# local mock data (your test photos, events, PIN...) never goes in the repo
+mock/data/
+UI Inspiration/
+*.tgz
+node_modules/
