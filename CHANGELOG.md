@@ -2,6 +2,9 @@
 
 Newest first. The text under a version heading becomes the release notes that Settings > Info shows ("What is new").
 
+## [1.0.2] - 2026-11-29
+- Fix: **Update now** asks GitHub again before installing, instead of trusting an earlier check, and says so when you already have the newest version. (Found while testing an update on a fresh clone.)
+
 ## [1.0.1] - 2026-11-29
 Maintenance release that proves Settings > Info > Update now works on a fresh install. No other changes.
 

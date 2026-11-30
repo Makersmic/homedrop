@@ -350,6 +350,9 @@ class H(BaseHTTPRequestHandler):
                 src = self.json_body().get("source")
                 d = os.path.join(DATA, "update"); os.makedirs(d, exist_ok=True)
                 if src == "latest":
+                    updater.check(ROOT, DATA)                      # never trust an old check: ask GitHub again right now
+                    if not updater.status(ROOT, DATA)["newer"]:
+                        raise updater.UpdateError("You already have the newest version.")
                     path = updater.download_latest(DATA)
                 elif src == "upload":
                     path = os.path.join(d, "incoming.bin")
