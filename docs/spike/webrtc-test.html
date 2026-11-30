@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeDrop call test</title>
+<style>
+  :root{--paper:#efe6d2;--ink:#1b1b1b;--acc:#e8531f;--ok:#2f7d3a;--bad:#b3261e;--card:#f8f2e4}
+  @media (prefers-color-scheme:dark){:root{--paper:#121212;--ink:#f1eadb;--card:#1d1d1b;--ok:#6fcf7c;--bad:#f2766d}}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,Arial,sans-serif}
+  main{max-width:980px;margin:0 auto;padding:18px 14px 60px}
+  h1{font:700 1.9rem/1 Impact,"Arial Narrow",sans-serif;text-transform:uppercase;margin:0 0 4px}h1 i{color:var(--acc);font-style:normal}
+  .card{background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:12px 14px;margin:14px 0}
+  .card h2{margin:0 0 6px;font:700 1.15rem/1.1 Impact,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.04em}
+  button{font:inherit;font-weight:700;background:var(--acc);color:#1b1b1b;border:2px solid var(--ink);padding:8px 14px;cursor:pointer;margin:4px 6px 4px 0}
+  button.l{background:transparent;color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+  textarea{width:100%;height:90px;font:12px ui-monospace,monospace;background:var(--paper);color:var(--ink);border:2px solid var(--ink);padding:6px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1 1 300px}
+  video{width:100%;background:#000;border:2px solid var(--ink);aspect-ratio:16/9;object-fit:contain}
+  .v{font-weight:700;padding:10px;border:2px solid var(--ink);margin-top:8px}.v.pass{background:var(--ok);color:#fff}.v.bad{background:var(--bad);color:#fff}.v.warn{background:#e4a83a;color:#1b1b1b}
+  pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,monospace;background:var(--paper);border:2px solid var(--ink);padding:8px;margin:6px 0 0}
+  label.opt{display:flex;gap:8px;align-items:center;margin:6px 0}.mute{opacity:.7;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>HomeDrop call test<i>.</i></h1>
+<p class="mute">Checks whether two computers can open a video call <b>directly over Tailscale</b>, with no outside servers. Nothing is uploaded anywhere: you copy two short codes between the computers yourself. Throwaway test page.</p>
+
+<div class="card"><h2>0 · Check this page works</h2>
+  <button id="selftest" class="l">Run a self-test on this computer</button> <span class="mute">Connects two calls inside this one page. Takes about 5 seconds.</span>
+</div>
+
+<div class="card"><h2>1 · Camera and microphone</h2>
+  <button id="cam">Start my camera</button>
+  <label class="opt"><input type="checkbox" id="only" checked> Use <b>only Tailscale addresses</b> (recommended: this is the test; untick to see a normal call)</label>
+  <div class="row"><div><div class="mute">Me</div><video id="me" autoplay playsinline muted></video></div><div><div class="mute">The other computer</div><video id="them" autoplay playsinline></video></div></div>
+</div>
+
+<div class="card"><h2>2 · Connect (copy and paste, once each way)</h2>
+  <div class="row">
+    <div><b>Computer A (starts the call)</b><br><button id="mk" disabled>A: Make the call code</button>
+      <textarea id="offerOut" readonly placeholder="A's code appears here. Copy it and send it to B (chat, email)."></textarea>
+      <div class="mute" style="margin-top:6px">Then paste B's reply here:</div><textarea id="answerIn" placeholder="Paste B's reply code here"></textarea>
+      <button id="fin" disabled>A: Connect</button></div>
+    <div><b>Computer B (answers)</b><br><div class="mute">Paste A's code here:</div><textarea id="offerIn" placeholder="Paste A's code here"></textarea>
+      <button id="ans" disabled>B: Make the reply code</button>
+      <textarea id="answerOut" readonly placeholder="B's reply appears here. Copy it and send it back to A."></textarea></div>
+  </div>
+</div>
+
+<div class="card"><h2>3 · Result</h2>
+  <div id="verdict" class="v warn">Not connected yet.</div>
+  <pre id="stats">–</pre>
+  <button id="share" disabled>Share a tab or screen</button><button id="stopshare" class="l" disabled>Stop sharing</button>
+  <div class="mute">Sharing tests the "browse pages together" feature. Pick a browser tab for the best test (tick "Also share tab audio" if you want to hear it).</div>
+  <div style="margin-top:8px"><div class="mute">What the other computer is sharing:</div><video id="screen" autoplay playsinline muted></video></div>
+</div>
+
+<div class="card"><h2>4 · Send me the report</h2>
+  <button id="copy">Copy report</button> <span class="mute">Paste it into the chat. It contains the browser, the connection type and addresses (your Tailscale and home network addresses), nothing else.</span>
+  <pre id="report">–</pre>
+</div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const TS = (ip) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) || /^fd7a:115c:a1e0:/i.test(ip);
+const enc = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const dec = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/\s+/g, "")))));
+const filterSdp = (sdp, only) => !only ? sdp : sdp.split(/\r?\n/).filter((l) => !l.startsWith("a=candidate:") || TS(l.split(" ")[4])).join("\r\n") + (sdp.endsWith("\n") ? "" : "\r\n");
+const gathered = (pc) => new Promise((res) => { if (pc.iceGatheringState === "complete") return res(); const f = () => { if (pc.iceGatheringState === "complete") { pc.removeEventListener("icegatheringstatechange", f); res(); } }; pc.addEventListener("icegatheringstatechange", f); setTimeout(res, 6000); });
+
+let stream = null, P = null, shareStream = null, timer = null;
+const log = { notes: [] };
+
+/* a peer = one RTCPeerConnection with: audio, camera video, and a spare video line used for screen sharing */
+function makePeer(name, els) {
+  const pc = new RTCPeerConnection({ iceServers: [] });                       // no STUN or TURN: only addresses on this computer
+  const peer = { name, pc, els, screenTr: null };
+  pc.ontrack = (e) => {
+    const trs = pc.getTransceivers(), isScreen = peer.screenTr ? e.transceiver === peer.screenTr : trs.indexOf(e.transceiver) === 2;
+    const el = isScreen ? els.screen : els.them;
+    if (el) { el.srcObject = new MediaStream([e.track]); if (!isScreen && e.streams[0]) el.srcObject = e.streams[0]; }
+  };
+  return peer;
+}
+function addMedia(peer, s) {
+  const a = s.getAudioTracks()[0], v = s.getVideoTracks()[0];
+  if (a) peer.pc.addTrack(a, s);
+  if (v) peer.pc.addTrack(v, s);
+  peer.screenTr = peer.pc.addTransceiver("video", { direction: "sendrecv" });
+}
+async function makeOffer(peer, only) { await peer.pc.setLocalDescription(await peer.pc.createOffer()); await gathered(peer.pc); return enc({ t: "offer", sdp: filterSdp(peer.pc.localDescription.sdp, only) }); }
+async function makeAnswer(peer, code, only, s) {
+  const o = dec(code); if (o.t !== "offer") throw new Error("That is not A's code.");
+  await peer.pc.setRemoteDescription({ type: "offer", sdp: o.sdp });
+  const trs = peer.pc.getTransceivers();                                   // the answerer uses the lines the offer created, and sends on them too
+  trs.forEach((t) => { try { t.direction = "sendrecv"; } catch (e) { /* ignore */ } });
+  if (s && trs[0] && s.getAudioTracks()[0]) await trs[0].sender.replaceTrack(s.getAudioTracks()[0]);
+  if (s && trs[1] && s.getVideoTracks()[0]) await trs[1].sender.replaceTrack(s.getVideoTracks()[0]);
+  peer.screenTr = trs[2] || null;
+  await peer.pc.setLocalDescription(await peer.pc.createAnswer()); await gathered(peer.pc);
+  return enc({ t: "answer", sdp: filterSdp(peer.pc.localDescription.sdp, only) });
+}
+async function finish(peer, code) { const a = dec(code); if (a.t !== "answer") throw new Error("That is not B's reply."); await peer.pc.setRemoteDescription({ type: "answer", sdp: a.sdp }); }
+
+/* what path did the call actually take, and is it working? */
+async function inspect(peer) {
+  const st = await peer.pc.getStats(), by = {}; st.forEach((r) => (by[r.id] = r));
+  let pair = null; st.forEach((r) => { if (r.type === "transport" && r.selectedCandidatePairId) pair = by[r.selectedCandidatePairId]; });
+  if (!pair) st.forEach((r) => { if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r; });
+  const lc = pair && by[pair.localCandidateId], rc = pair && by[pair.remoteCandidateId];
+  const addr = (c) => c ? `${c.address || c.ip}:${c.port} ${c.candidateType} ${c.protocol}${c.networkType ? " " + c.networkType : ""}` : "none";
+  const vids = []; st.forEach((r) => { if (r.type === "inbound-rtp" && r.kind === "video") vids.push({ mid: r.mid, frames: r.framesDecoded || 0, w: r.frameWidth, h: r.frameHeight, fps: r.framesPerSecond, bytes: r.bytesReceived }); });
+  const aud = []; st.forEach((r) => { if (r.type === "inbound-rtp" && r.kind === "audio") aud.push({ bytes: r.bytesReceived, packets: r.packetsReceived, lost: r.packetsLost }); });
+  return { state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local: addr(lc), remote: addr(rc), tailscale: !!(lc && TS(lc.address || lc.ip)) && !!(rc && TS(rc.address || rc.ip)),
+    rtt: pair && pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null, vids, aud };
+}
+function describe(x) {
+  if (!x) return { cls: "warn", text: "Not connected yet." };
+  if (x.state === "failed" || x.ice === "failed") return { cls: "bad", text: "FAIL: the two computers could not connect." };
+  if (x.state !== "connected" && x.ice !== "connected" && x.ice !== "completed") return { cls: "warn", text: "Connecting… (" + x.state + ")" };
+  const got = x.vids.some((v) => v.mid === "1" && v.frames > 0);
+  if (x.tailscale) return got ? { cls: "pass", text: "PASS: connected directly over Tailscale and video is arriving." } : { cls: "warn", text: "Connected over Tailscale; waiting for the first video frame…" };
+  return { cls: "warn", text: "Connected, but NOT over Tailscale (" + x.local + " ↔ " + x.remote + "). Tick “only Tailscale addresses” and try again to test the Tailscale path." };
+}
+function paint(x, extra) {
+  const d = describe(x); $("verdict").className = "v " + d.cls; $("verdict").textContent = d.text;
+  const lines = x ? [`state: ${x.state} / ice: ${x.ice}`, `my side:    ${x.local}`, `their side: ${x.remote}`, `round trip: ${x.rtt == null ? "?" : x.rtt + " ms"}`,
+    ...x.vids.sort((p, q) => String(p.mid).localeCompare(String(q.mid))).map((v) => `video ${v.mid === "1" ? "(camera)" : v.mid === "2" ? "(shared screen)" : "(line " + v.mid + ")"}: ${v.frames} frames, ${v.w || "?"}x${v.h || "?"}, ${Math.round(v.fps || 0)} fps, ${Math.round(v.bytes / 1024)} KB`),
+    ...x.aud.map((a) => `audio: ${a.packets} packets, ${a.lost} lost`)] : ["–"];
+  $("stats").textContent = lines.join("\n");
+  const r = [`HomeDrop call test report`, `time: ${new Date().toISOString()}`, `browser: ${navigator.userAgent}`, `secure page: ${isSecureContext}`, `only Tailscale addresses: ${$("only").checked}`, `RESULT: ${d.text}`, ...lines, ...(extra || []), ...log.notes];
+  $("report").textContent = r.join("\n"); return r.join("\n");
+}
+function watch(peer) { clearInterval(timer); timer = setInterval(async () => { try { paint(await inspect(peer)); } catch (e) { /* closed */ } }, 1000); }
+
+/* ---- the buttons ---- */
+async function startCam() {
+  if (stream) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: 1280, height: 720 } });   // permission also lets the browser reveal real network addresses
+  $("me").srcObject = stream; $("mk").disabled = false; $("ans").disabled = false; return stream;
+}
+$("cam").onclick = async () => { try { await startCam(); $("cam").textContent = "Camera is on"; } catch (e) { log.notes.push("camera: " + e); alert("Could not start the camera: " + e.message + (isSecureContext ? "" : "\nThis page must be opened as http://localhost:… (see the steps).")); } };
+$("mk").onclick = async () => { try { $("mk").disabled = true; P = makePeer("A", { them: $("them"), screen: $("screen") }); addMedia(P, stream); $("offerOut").value = await makeOffer(P, $("only").checked); $("fin").disabled = false; watch(P); $("share").disabled = false; } catch (e) { alert(e.message); } };
+$("ans").onclick = async () => { try { $("ans").disabled = true; P = makePeer("B", { them: $("them"), screen: $("screen") }); $("answerOut").value = await makeAnswer(P, $("offerIn").value, $("only").checked, stream); watch(P); $("share").disabled = false; } catch (e) { $("ans").disabled = false; alert(e.message); } };
+$("fin").onclick = async () => { try { await finish(P, $("answerIn").value); $("fin").disabled = true; } catch (e) { alert(e.message); } };
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("report").textContent); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy report"), 1500); } catch (e) { alert("Select the report text and copy it."); } };
+$("share").onclick = async () => {
+  try {
+    shareStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true });
+    const t = shareStream.getVideoTracks()[0]; try { t.contentHint = "detail"; } catch (e) { /* ignore */ }
+    await P.screenTr.sender.replaceTrack(t); $("share").disabled = true; $("stopshare").disabled = false;
+    log.notes.push("screen share started: " + (t.getSettings().displaySurface || "?") + " " + (t.getSettings().width || "?") + "x" + (t.getSettings().height || "?"));
+    t.onended = () => $("stopshare").click();
+  } catch (e) { log.notes.push("screen share: " + e); alert("Could not share: " + e.message); }
+};
+$("stopshare").onclick = async () => { if (shareStream) shareStream.getTracks().forEach((t) => t.stop()); try { await P.screenTr.sender.replaceTrack(null); } catch (e) { /* ignore */ } $("share").disabled = false; $("stopshare").disabled = true; };
+
+/* ---- self-test: two calls inside this page, using the same code ---- */
+async function selfTest() {
+  $("selftest").disabled = true; $("verdict").className = "v warn"; $("verdict").textContent = "Self-test running…";
+  let s; try { s = await startCam(); } catch (e) { const c = document.createElement("canvas"); c.width = 320; c.height = 180; setInterval(() => { const g = c.getContext("2d"); g.fillStyle = "#" + (Math.random() * 0xffffff | 0).toString(16).padStart(6, "0"); g.fillRect(0, 0, 320, 180); }, 100); s = c.captureStream(15); log.notes.push("self-test used a fake picture (no camera): " + e); }
+  const only = $("only").checked, a = makePeer("A", { them: $("them"), screen: $("screen") }), b = makePeer("B", {});
+  addMedia(a, s);
+  const offer = await makeOffer(a, only), answer = await makeAnswer(b, offer, only, s);
+  await finish(a, answer);
+  const fake = document.createElement("canvas"); fake.width = 640; fake.height = 360; setInterval(() => { const g = fake.getContext("2d"); g.fillStyle = "#123"; g.fillRect(0, 0, 640, 360); g.fillStyle = "#fff"; g.fillText(String(Date.now()), 20, 40); }, 100);
+  await b.screenTr.sender.replaceTrack(fake.captureStream(10).getVideoTracks()[0]);   // B "shares a screen" to A through the spare line
+  let x = null; for (let i = 0; i < 24; i++) { await new Promise((r) => setTimeout(r, 700)); x = await inspect(a); if (describe(x).cls === "pass" && x.vids.some((v) => v.mid === "2" && v.frames > 0)) break; }
+  for (const p of [a, b]) log.notes.push(p.name + " lines: " + p.pc.getTransceivers().map((t) => `${t.mid}:${t.kind}:${t.direction}/${t.currentDirection}:${t.sender.track ? t.sender.track.readyState : "no-track"}`).join("  "));
+  const screenOk = x && x.vids.some((v) => v.mid === "2" && v.frames > 0);
+  const rep = paint(x, ["self-test screen line received frames: " + !!screenOk]);
+  $("selftest").disabled = false; window.__selftest = rep;
+  try { fetch("/selftest-result", { method: "POST", body: rep }); } catch (e) { /* only used by automated checks */ }
+}
+const safeSelfTest = async () => { try { await selfTest(); } catch (e) { $("verdict").className = "v bad"; $("verdict").textContent = "Self-test error: " + e.message; $("selftest").disabled = false; try { fetch("/selftest-result", { method: "POST", body: "ERROR " + (e.stack || e) }); } catch (x) { /* ignore */ } } };
+$("selftest").onclick = safeSelfTest;
+if (location.search.includes("auto")) safeSelfTest();
+</script>
+</body>
+</html>
