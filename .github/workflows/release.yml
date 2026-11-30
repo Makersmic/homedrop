@@ -1,0 +1,26 @@
+# When you push a tag like v1.0.0, build the update file and publish a GitHub release with it.
+# HomeDrop's Settings > Info reads this release ("Check now" / "Update now") and people can drop the file there too.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the VERSION file
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match VERSION $V"; exit 1; }
+      - name: Build the update file
+        run: SKIP_TESTS=1 bash setup/make-update.sh
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          NOTES="$(awk -v v="$V" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md)"
+          gh release create "$GITHUB_REF_NAME" "dist/homedrop-$V.tar.gz" --title "HomeDrop $V" --notes "${NOTES:-See CHANGELOG.md}"

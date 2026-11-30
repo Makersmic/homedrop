@@ -3,10 +3,14 @@
 cd "$(dirname "$0")/.." || exit 1
 rc=0
 echo "== server tests (router-like command set) =="; bash tests/api.test.sh || rc=1
+echo "== home server tests =="; bash tests/server.test.sh || rc=1
+echo "== update tests =="; bash tests/update.test.sh || rc=1
+echo "== family circle tests =="; bash tests/circle.test.sh || rc=1
+echo "== pmnote tests =="; bash tests/pmnote.test.sh || rc=1
 echo "== first-boot script tests =="; bash tests/firstboot.test.sh || rc=1
 echo "== shell syntax =="
-for f in www/cgi-bin/api setup/image-files/etc/uci-defaults/99-homedrop setup/*.sh tests/*.sh; do
-  case "$f" in setup/*.sh|tests/*) bash -n "$f" ;; *) sh -n "$f" ;; esac && echo "  ok  $f" || { echo "  BAD $f"; rc=1; }
+for f in www/cgi-bin/api setup/image-files/etc/uci-defaults/99-homedrop setup/*.sh setup/pi/*.sh server/*.sh setup/pi/homedrop-kiosk setup/pi/homedrop-session setup/pi/homedrop-prepare-data tests/*.sh; do
+  case "$f" in setup/*|tests/*) bash -n "$f" ;; *) sh -n "$f" ;; esac && echo "  ok  $f" || { echo "  BAD $f"; rc=1; }
 done
 echo "== javascript syntax =="
 if command -v node >/dev/null; then

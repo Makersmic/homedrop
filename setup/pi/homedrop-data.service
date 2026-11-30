@@ -1,0 +1,12 @@
+[Unit]
+Description=HomeDrop data folders on the HOMEDATA drive
+RequiresMountsFor=/mnt/data
+Before=lighttpd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/homedrop-prepare-data
+
+[Install]
+WantedBy=multi-user.target

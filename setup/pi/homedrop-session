@@ -1,0 +1,6 @@
+#!/bin/bash
+# Started by homedrop-kiosk.service on tty1. Turns ROTATE (0/90/180/270) into cage's -r flags.
+[ -f /etc/homedrop/kiosk.conf ] && . /etc/homedrop/kiosk.conf
+case "${ROTATE:-90}" in 90) R="-r" ;; 180) R="-r -r" ;; 270) R="-r -r -r" ;; *) R="" ;; esac
+# shellcheck disable=SC2086
+exec cage $R -s -- /usr/local/bin/homedrop-kiosk

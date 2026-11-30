@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Map style guide</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html,body{height:auto}body{display:block;overflow:auto}
+  .sg{max-width:980px;margin:0 auto;padding:24px 16px 80px}
+  .sg h1{font-size:3.4rem;white-space:normal}
+  .sg h2{font:400 2rem/1 var(--disp);letter-spacing:.03em;text-transform:uppercase;margin:44px 0 6px;border-top:4px solid var(--line);padding-top:12px}
+  .sg h2 small{font:400 1rem var(--disp);letter-spacing:.12em;color:var(--mute);margin-left:8px}
+  .sg p,.sg li{max-width:68ch}.sg .lede{font-size:1.1rem}
+  .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+  .swatches>div{border:2px solid var(--line);box-shadow:3px 3px 0 var(--shadow);background:var(--card)}
+  .swatches i{display:block;height:54px;border-bottom:2px solid var(--line)}
+  .swatches b{display:block;padding:6px 8px 0;font:400 1.1rem/1 var(--disp);letter-spacing:.05em;text-transform:uppercase}
+  .swatches code,.sg code{font:.78rem ui-monospace,Menlo,monospace;color:var(--mute);padding:0 8px 6px;display:block}
+  .sg p code,.sg li code{display:inline;padding:0}
+  .demo{border:2px solid var(--line);box-shadow:4px 4px 0 var(--shadow);margin:14px 0;background:var(--paper)}
+  .demo.pad{padding:16px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.row2{grid-template-columns:1fr}}
+  .do,.dont{border:2px solid var(--line);padding:10px 12px;background:var(--card)}
+  .do{border-left:10px solid var(--sage)}.dont{border-left:10px solid var(--acc)}
+  .do b,.dont b{font:400 1.2rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:4px}
+  .type{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;border-top:1px solid var(--grid2);padding:10px 0}
+  .type span:first-child{font:.78rem ui-monospace,monospace;color:var(--mute);min-width:150px}
+  .stats3{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+  .replay{margin-top:8px}
+</style>
+</head>
+<body>
+<main class="sg">
+<h1>Project Map<i>.</i> style guide</h1>
+<p class="lede">How the chart and its <b>reports</b> (the panel that opens on the right when you click an item) are designed, so every new piece looks like it belongs. Everything on this page is drawn with the real <code>style.css</code> and the real report classes, so if the guide and the app ever disagree, change the guide.</p>
+
+<h2>1 · The idea <small>one paragraph</small></h2>
+<p>HomeDrop's look (paper, ink, hard offset shadows, condensed capitals) is the frame. The <b>report</b> is a <b>poster</b> inside that frame: a loud coloured head with a huge outlined word behind it, then calm sections that each say one thing, each with a graphic before the words. It is for a person who looks first and reads second, and it feeds a yearly report, so the content must stay plain and honest underneath the show.</p>
+<ol>
+<li><b>Graphic first, text second.</b> A ring, a bar, a tally or a flow comes before the sentence that explains it.</li>
+<li><b>One colour per project.</b> The head of a report takes its project colour; nothing else changes colour.</li>
+<li><b>Hard edges.</b> Square corners, 2–4 px lines, offset shadows with no blur. Round only the status bars and tick marks.</li>
+<li><b>Everything is editable and nothing is lost.</b> Edits sit on top of <code>data.js</code> in <code>notes.json</code>; nothing here deletes what an agent wrote.</li>
+<li><b>Motion explains, it does not decorate.</b> Things appear in reading order, once. Everything stops under reduced motion.</li>
+</ol>
+
+<h2>2 · Colour <small>tokens in :root</small></h2>
+<div class="swatches">
+  <div><i style="background:var(--paper)"></i><b>Paper</b><code>--paper</code></div>
+  <div><i style="background:var(--card)"></i><b>Card</b><code>--card</code></div>
+  <div><i style="background:var(--ink)"></i><b>Ink</b><code>--ink / --line</code></div>
+  <div><i style="background:var(--mute)"></i><b>Mute</b><code>--mute · small print</code></div>
+  <div><i style="background:var(--acc)"></i><b>Orange</b><code>--acc · active, accents</code></div>
+  <div><i style="background:var(--sage)"></i><b>Sage</b><code>--sage · done</code></div>
+  <div><i style="background:var(--teal)"></i><b>Teal</b><code>--teal · built</code></div>
+  <div><i style="background:var(--mustard)"></i><b>Mustard</b><code>--mustard · blocked / waiting</code></div>
+  <div><i style="background:var(--plum)"></i><b>Plum</b><code>--plum · ideas</code></div>
+  <div><i style="background:var(--stone)"></i><b>Stone</b><code>--stone · parked</code></div>
+  <div><i style="background:var(--bad)"></i><b>Red</b><code>--bad · warnings only</code></div>
+  <div><i style="background:#161616"></i><b>Black / cream</b><code>--blk · --crm (inside a report)</code></div>
+</div>
+<p>Colour always <i>means</i> something. Orange is "being worked on", sage "finished", teal "built, not yet proven", mustard "waiting on someone", plum "an idea", grey stripes "parked". Never use red for status; it is for the one thing that needs attention. Dark mode swaps the paper, ink and shadow and lifts teal and plum for contrast; the status colours keep their meaning.</p>
+
+<h3 style="font:400 1.4rem var(--disp);text-transform:uppercase;letter-spacing:.05em;margin:22px 0 4px">Status vocabulary</h3>
+<div class="demo pad"><div class="row" style="gap:8px;flex-wrap:wrap">
+  <span class="pill s-done">done</span><span class="pill s-built">built</span><span class="pill s-active">active</span><span class="pill s-blocked">blocked</span>
+  <span class="pill s-planned">planned</span><span class="pill s-parked">parked</span><span class="pill s-idea">idea</span></div>
+  <p class="mute" style="margin:10px 0 0">Solid = real progress. Dashed = intention. Dotted = only a thought. Striped = deliberately set aside. The shape tells you even in greyscale.</p></div>
+
+<h3 style="font:400 1.4rem var(--disp);text-transform:uppercase;letter-spacing:.05em;margin:22px 0 4px">Project colours <small style="font-size:.9rem;color:var(--mute)">the head of a report</small></h3>
+<div class="swatches">
+  <div><i style="background:var(--acc)"></i><b>Rhino</b><code>.rp-p-rhino</code></div>
+  <div><i style="background:var(--sage)"></i><b>ToolingTracker</b><code>.rp-p-tt</code></div>
+  <div><i style="background:var(--mustard)"></i><b>HomeDrop</b><code>.rp-p-hd</code></div>
+  <div><i style="background:#b9a3d9"></i><b>Ideas</b><code>.rp-p-idea</code></div>
+  <div><i style="background:#c98f6b"></i><b>Home</b><code>.rp-p-home</code></div>
+  <div><i style="background:var(--teal)"></i><b>Other</b><code>.rp-p-other</code></div>
+</div>
+
+<h2>3 · Type <small>two voices</small></h2>
+<div class="demo pad">
+  <div class="type"><span>Poster · <code>--rdisp</code></span><span style="font:400 3.2rem/.9 var(--rdisp);text-transform:uppercase;-webkit-text-stroke:.025em currentColor">Anton, tall &amp; loud</span></div>
+  <div class="type"><span>Display · <code>--disp</code></span><span style="font:400 2rem/1 var(--disp);text-transform:uppercase;letter-spacing:.05em">Bebas Neue — labels, numbers, buttons</span></div>
+  <div class="type"><span>Body · <code>--body</code></span><span style="font:15px/1.4 var(--body)">Helvetica Neue — sentences a person edits and reads.</span></div>
+  <div class="type"><span>Mono · sources</span><span style="font:.8rem ui-monospace,monospace">notes.json · data.js · git log</span></div>
+</div>
+<ul>
+<li>Capitals only for display and poster faces; body text stays sentence case.</li>
+<li>Poster type is for the one word at the top of a report. Never for a paragraph.</li>
+<li>Letter-spacing: <code>.05em</code> on display, <code>.14em</code> on small kickers and sub-headings (<code>h4</code>).</li>
+<li>No web fonts are loaded. The stacks fall back through Oswald, Roboto Condensed and Arial Narrow so it never breaks offline.</li>
+</ul>
+
+<h2>4 · Anatomy of a report <small>top to bottom</small></h2>
+<div class="demo"><div class="rp rp-p-hd noanim" style="padding-bottom:0">
+  <div class="hero"><div class="kick">HomeDrop <i>/</i> Software</div><div class="big">07</div>
+    <h2 style="position:relative;margin:0;font:400 clamp(2.4rem,6vw,4.2rem)/.86 var(--rdisp);-webkit-text-stroke:.025em currentColor;text-transform:uppercase">Family circle</h2>
+    <div class="stamps"><span class="pill s-built">built</span><span class="bars"></span><span class="count">80%</span></div></div>
+  <div class="sec"><h4>Section on paper</h4><p class="hint">A plain section: heading, one line of hint, then the graphic.</p>
+    <div class="row" style="gap:8px;align-items:center"><span style="flex:1;height:20px;border:2px solid var(--ink);border-radius:11px;background:linear-gradient(90deg,var(--acc) 62%,transparent 0)"></span><b style="font:400 1.3rem var(--disp)">62%</b></div></div>
+  <div class="sec alt"><h4>Section on card</h4><p class="hint">Alternating card and paper backgrounds keep long reports scannable. Owner chips sit here.</p>
+    <div class="row" style="gap:8px"><span class="who w0">Mike</span><span class="who w1">Claude</span><span class="who w2">IT</span></div></div>
+  <div class="sec dark"><h4>Dark section</h4><p class="hint">Used for the session log: the raw record that feeds the yearly report. The tally counts its entries.</p>
+    <div class="tally"><span style="--k:var(--sage)"><b>12</b>worked</span><span style="--k:var(--acc)"><b>3</b>failed</span><span style="--k:var(--mustard)"><b>5</b>pitfalls</span><span style="--k:var(--teal)"><b>4</b>lessons</span></div></div>
+</div></div>
+<p>Order of a report: <b>head</b> (kicker, outlined number, title, status stamp, progress bars) → <b>summary</b> (a single editable paragraph with a coloured left rule) → <b>rings</b> (progress, proven, needs) → <b>flow</b> (what it waits on, what waits on it) → <b>checklists</b> (waiting-on, with who) → <b>files</b> (drop zone) → <b>session log</b> (dark). Sections are numbered in their heading so people can say "section 4".</p>
+
+<h2>5 · Components</h2>
+<div class="row2">
+ <div><h4 style="font:400 1rem var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:0 0 6px">Stat tiles</h4>
+  <div class="stats3"><div class="stat" style="flex:1 0 100px"><b>14</b><span><i class="s-active"></i>Active</span></div><div class="stat" style="flex:1 0 100px"><b>9</b><span><i class="s-done"></i>Done</span></div></div>
+  <p class="mute">Number big, label small, one colour chip. They are buttons: pressed = inverted.</p></div>
+ <div><h4 style="font:400 1rem var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:0 0 6px">Owner chips</h4>
+  <div class="row" style="gap:8px"><span class="who w0">Mike</span><span class="who w1">Claude</span><span class="who w2">IT</span><span class="who w3">Vendor</span></div>
+  <p class="mute">Who owns the next step. Four colours max; configurable in <code>data.js</code> (<code>owners</code>).</p></div>
+</div>
+<div class="row2" style="margin-top:14px">
+ <div class="do"><b>Do</b>Put the graphic first. Keep one idea per section. Use the status words exactly (done, built, active, blocked, planned, parked, idea). Say who owns the next step.</div>
+ <div class="dont"><b>Don't</b>Round the cards, add blur shadows, invent a seventh status, use red for "in progress", or fill a section with prose where a ring or a tally would do.</div>
+</div>
+
+<h2>6 · Motion</h2>
+<ul>
+<li><b>Sections rise</b> in reading order (70 ms apart), once, when the report opens. <b>The title</b> wipes in from the left. <b>The outlined number</b> slides in. <b>The status stamp</b> lands rotated and big, like a rubber stamp.</li>
+<li><b>Rings</b> draw from empty; <b>bars</b> grow from the left; a ticked box does a small pop; the flow arrows nudge sideways on a slow loop.</li>
+<li>One easing for movement (<code>cubic-bezier(.2,.8,.2,1)</code>), one springy one for stamps. Nothing animates longer than about a second, and nothing loops except the arrows and the "active" pulse.</li>
+<li><b>Reduced motion:</b> the <code>noanim</code> class (set automatically under <code>prefers-reduced-motion</code>) switches every animation and transition off. Anything new must work with it.</li>
+</ul>
+<div class="demo pad"><button class="pill s-active replay" onclick="const b=this.nextElementSibling;b.classList.remove('go');void b.offsetWidth;b.classList.add('go')">▶ replay the stamp</button>
+<div class="stampdemo" style="margin-top:12px"><span class="pill s-built" style="background:#161616;color:#efe6d2;font-size:1.25rem;padding:4px 12px;transform:rotate(-2deg);box-shadow:3px 3px 0 var(--acc)">built</span></div>
+<style>.stampdemo.go .pill{animation:stamp .5s cubic-bezier(.3,1.6,.5,1) both}@media (prefers-reduced-motion:reduce){.stampdemo.go .pill{animation:none}}</style></div>
+
+<h2>7 · What goes in the words</h2>
+<p>The report is also the raw material for the yearly report, so the content rules matter as much as the look.</p>
+<ul>
+<li><b>Summary:</b> one short paragraph in plain words: what it is, where it stands, what is next. No hype.</li>
+<li><b>Dates:</b> real ones from git or the session; mark estimates <code>approx</code>. Never invent.</li>
+<li><b>Session log</b> entries use exactly four kinds: <span class="pill s-done">✓ worked</span> <span class="pill s-active">✕ failed</span> <span class="pill s-blocked">! pitfall</span> <span class="pill s-built">lesson</span>. Write what happened, not how it felt; a pitfall names the trap so the next person can avoid it.</li>
+<li><b>Needs:</b> each "waiting on" item has an owner chip. If nobody owns it, it is not a need yet.</li>
+<li><b>Private matters</b> (legal, loans, career, family finances) never go on the map.</li>
+</ul>
+
+<h2>8 · Accessibility</h2>
+<ul>
+<li>Never rely on colour alone: every status also has a different fill pattern and a word.</li>
+<li>Text on a coloured block uses the pairing in the tokens (black on sage/orange/mustard, white on teal in light mode, near-black on teal in dark mode).</li>
+<li>Everything reachable by keyboard, with a 3 px orange focus ring; touch targets at least 38 px.</li>
+<li>Editable text is real <code>contenteditable</code>/inputs with labels, not painted boxes.</li>
+</ul>
+
+<h2>9 · Adding something new</h2>
+<ol>
+<li>Reuse a token and a class from <code>style.css</code> first. A new colour needs a new meaning, which needs a line in section 2 of this page.</li>
+<li>Give it a graphic. If it is only text, ask whether a number, ring or bar could say it.</li>
+<li>Check light, dark and reduced motion, and a narrow (phone) width. The Project Map also appears inside HomeDrop's Projects tab, so it must work in a frame.</li>
+<li>Update this page in the same change.</li>
+</ol>
+</main>
+</body>
+</html>

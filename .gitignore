@@ -5,3 +5,13 @@ UI Inspiration/
 node_modules/
 # firmware images contain your Wi-Fi password and admin password hash: never commit them
 firmware/
+
+# personal / runtime files that must never be published
+gantt/data.js
+gantt/notes.json
+gantt/.notes-*.tmp
+**/attachments/
+Ghant Inspiration/
+__pycache__/
+.dev-copy
+dist/

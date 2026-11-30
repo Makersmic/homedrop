@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Project Map</title>
+<link rel="stylesheet" href="style.css">
+<!-- Inside HomeDrop (served at /gantt/) these two load HomeDrop's theme so both look the same; on their own they simply 404 and are ignored. -->
+<link rel="stylesheet" href="../fonts.css">
+<script src="../theme-boot.js"></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Project <i>Map</i></h1>
+    <div class="asof" id="asof"></div>
+    <div class="savestate" id="savestate" data-m="browser" role="status"></div>
+    <button class="addbtn" id="addbtn" type="button">＋ Add item</button>
+  </div>
+  <div class="stats" id="stats" role="group" aria-label="Filter by status"></div>
+</header>
+
+<main>
+  <section id="view-time">
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="chart" tabindex="0" aria-label="Gantt chart"></div>
+  </section>
+</main>
+
+<aside id="drawer" aria-live="polite" hidden></aside>
+<div id="tip" role="tooltip" hidden></div>
+
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="report.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

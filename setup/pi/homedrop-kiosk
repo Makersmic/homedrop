@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs inside the cage compositor: waits for the local web server, wakes the TV, shows HomeDrop full screen.
+[ -f /etc/homedrop/kiosk.conf ] && . /etc/homedrop/kiosk.conf
+URL=${URL:-http://localhost/#kiosk}
+for _ in $(seq 90); do curl -fs -o /dev/null http://localhost/ && break; sleep 1; done
+if [ "${CEC_WAKE:-yes}" = yes ] && command -v cec-client >/dev/null 2>&1; then
+  echo 'on 0' | timeout 10 cec-client -s -d 1 >/dev/null 2>&1 || true     # HDMI-CEC: turn the TV on (best effort)
+fi
+BROWSER=$(command -v chromium || command -v chromium-browser)
+# shellcheck disable=SC2086
+exec "$BROWSER" --kiosk --ozone-platform=wayland --user-data-dir=/var/lib/homedrop-kiosk/profile \
+  --disk-cache-dir=/tmp/homedrop-cache --noerrdialogs --disable-infobars --no-first-run --disable-translate \
+  --password-store=basic --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required \
+  --force-device-scale-factor="${SCALE:-1}" ${EXTRA_FLAGS:-} "$URL"

@@ -141,8 +141,8 @@ let kioskT = null;
 const clockText = () => new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
 async function renderToday() {
   const root = $("#t-today");
-  let d, notes;
-  try { [d, notes] = await Promise.all([fetch("cgi-bin/api?a=summary", {cache: "no-store"}).then(r => r.json()), load("notes")]); }
+  let d, notes, fam;
+  try { [d, notes, fam] = await Promise.all([fetch("cgi-bin/api?a=summary", {cache: "no-store"}).then(r => r.json()), load("notes"), fetch("api/circle", {headers: H, cache: "no-store"}).then(r => r.ok ? r.json() : null).catch(() => null)]); }
   catch (e) { err(e.message); return; }
   const cals = d.calendars, first = cals[0] && cals[0].id;
   const calOf = e => cals.find(c => c.id === (e.cal || first)) || {name: "", color: "orange"};
@@ -150,6 +150,7 @@ async function renderToday() {
   const evOn = k => d.calendar.filter(e => occurs(e, k)).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
   const evRow = e => el("li", {}, el("span", {class: "sw", style: "background:" + COLORS[calOf(e).color]}), el("div", {class: "grow"}, (e.time ? e.time + "  " : "") + e.title, e.who ? el("span", {class: "mute"}, "  · " + e.who) : ""));
   const kids = [];
+  const on = id => !(typeof tabHidden === "function" && tabHidden(id));      // Settings > View hides tabs, and their cards here
 
   kids.push(el("div", {class: "tile hero"},
     el("div", {class: "hd"}, now.toLocaleDateString([], {weekday: "long"})),
@@ -159,31 +160,44 @@ async function renderToday() {
     document.body.classList.contains("kiosk") ? "" : el("button", {class: "l", style: "color:inherit;padding-left:0", onclick: enterKiosk}, "⛶ Wall display")));
 
   const wx = el("div", {class: "tile wx"}, el("div", {class: "mute", style: "color:inherit"}, "Weather…"));
-  kids.push(wx);
+  if (on("weather")) kids.push(wx);
 
   const dinner = evOn(t).filter(e => calOf(e).name.toLowerCase() === "meals");
-  if (dinner.length) kids.push(el("div", {class: "tile dinner"}, el("div", {class: "tl"}, "Dinner tonight"), el("div", {class: "tv"}, dinner.map(e => e.title).join(" · "))));
+  if (dinner.length && on("calendar")) kids.push(el("div", {class: "tile dinner"}, el("div", {class: "tl"}, "Dinner tonight"), el("div", {class: "tv"}, dinner.map(e => e.title).join(" · "))));
 
   const today = evOn(t), tomorrow = evOn(tom);
-  kids.push(el("div", {class: "card"}, el("strong", {}, "Today"),
+  on("calendar") && kids.push(el("div", {class: "card"}, el("strong", {}, "Today"),
     el("ul", {class: "list"}, ...(today.length ? today.slice(0, 8).map(evRow) : [el("li", {class: "mute"}, "Nothing scheduled.")])),
     tomorrow.length ? el("div", {class: "mute", style: "margin-top:10px"}, "Tomorrow") : "",
     tomorrow.length ? el("ul", {class: "list"}, ...tomorrow.slice(0, 5).map(evRow)) : ""));
 
   const chores = d.chores, left = chores.filter(c => !choreDone(c));
-  kids.push(el("div", {class: "card"}, el("div", {class: "row", style: "justify-content:space-between"}, el("strong", {}, "Chores"), el("span", {class: "mute"}, (chores.length - left.length) + " of " + chores.length + " done")),
+  on("chores") && kids.push(el("div", {class: "card"}, el("div", {class: "row", style: "justify-content:space-between"}, el("strong", {}, "Chores"), el("span", {class: "mute"}, (chores.length - left.length) + " of " + chores.length + " done")),
     el("ul", {class: "list"}, ...(left.length ? left.slice(0, 8).map(c => el("li", {},
       el("input", {type: "checkbox", "aria-label": c.text, onchange: async () => { await mutate("chores", a => { const x = a.find(y => y.id === c.id); if (x) toggleDone(x, true); }); renderToday(); }}),
       el("div", {class: "grow"}, c.text, choreWho(c) ? el("span", {class: "mute"}, "  · " + choreWho(c)) : ""))) : [el("li", {class: "mute"}, chores.length ? "All done 🎉" : "No chores yet.")]))));
 
   const buy = d.shopping.filter(x => !x.done);
-  kids.push(el("div", {class: "card"}, el("div", {class: "row", style: "justify-content:space-between"}, el("strong", {}, "Shopping"), el("button", {class: "l", onclick: () => show("shopping")}, buy.length + " to buy →")),
+  on("shopping") && kids.push(el("div", {class: "card"}, el("div", {class: "row", style: "justify-content:space-between"}, el("strong", {}, "Shopping"), el("button", {class: "l", onclick: () => show("shopping")}, buy.length + " to buy →")),
     el("ul", {class: "list"}, ...(buy.length ? buy.slice(0, 6).map(x => el("li", {},
       el("input", {type: "checkbox", "aria-label": x.text, onchange: async () => { await mutate("shopping", a => { const y = a.find(z => z.id === x.id); if (y) y.done = true; }); renderToday(); }}),
       el("div", {class: "grow"}, x.text))) : [el("li", {class: "mute"}, "Nothing needed.")]))));
 
-  if (notes.length) kids.push(el("div", {class: "card"}, el("strong", {}, "Latest note"), el("div", {class: "note", style: "margin-top:6px"}, notes[0].text), el("div", {class: "mute"}, new Date(notes[0].ts).toLocaleString())));
+  const latest = notes.find(n => !isPosted(n));
+  if (latest && on("notes")) kids.push(el("div", {class: "card"}, el("strong", {}, "Latest note"), el("div", {class: "note", style: "margin-top:6px"}, latest.text), el("div", {class: "mute"}, new Date(latest.ts).toLocaleString())));
 
+  const posted = notes.filter(isPosted).sort((a, b) => (b.postedAt || b.ts) - (a.postedAt || a.ts));
+  if (posted.length) kids.unshift(el("div", {class: "card msgs"}, el("strong", {}, posted.length > 1 ? "Messages" : "Message"),
+    ...posted.map(n => el("div", {class: "msg"}, el("div", {class: "mt"}, n.text), el("div", {class: "mute"}, "Posted " + new Date(n.postedAt || n.ts).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"}) + " · up until " + untilText(n))))));
+  const unread = fam && on("family") ? fam.inbox.filter(m => !m.read) : [], rcps = fam && on("family") && on("recipes") ? fam.recipes : [], offs = fam && on("family") && on("gallery") ? fam.offers_in.filter(x => x.state === "offered") : [];
+  if ((rcps.length || offs.length) && !unread.length) kids.unshift(el("div", {class: "card msgs famcard"}, el("strong", {}, "From the family"),
+    ...rcps.slice(0, 3).map(x => el("div", {class: "msg"}, el("div", {class: "mt"}, "Recipe: " + x.recipe.title), el("div", {class: "mute"}, x.from_name))),
+    ...offs.slice(0, 3).map(x => el("div", {class: "msg"}, el("div", {class: "mt"}, "Photos: " + x.name + " (" + x.count + ")"), el("div", {class: "mute"}, x.from_name))),
+    el("div", {class: "row", style: "margin-top:10px;gap:8px"}, rcps.length ? el("button", {class: "p", onclick: () => show("recipes")}, "See recipes") : "", offs.length ? el("button", {class: "p", onclick: () => show("family")}, "See photos") : "")));
+  if (unread.length) kids.unshift(el("div", {class: "card msgs famcard"}, el("strong", {}, unread.length > 1 ? "From the family" : "From " + unread[0].from_name),
+    ...unread.slice(0, 4).map(m => el("div", {class: "msg"}, el("div", {class: "mt"}, m.text), el("div", {class: "mute"}, m.from_name + " · " + new Date(m.ts).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})))),
+    el("div", {class: "row", style: "margin-top:10px;gap:8px"}, el("button", {class: "p", onclick: () => show("family")}, "Reply"),
+      el("button", {class: "l", onclick: async () => { try { await famApi({action: "read", id: "all"}); famBadge(0); renderToday(); } catch {} }}, "Mark read"))));
   root.replaceChildren(el("div", {class: "tgrid"}, ...kids));
 
   // weather tile fills in separately so the rest of the page never waits on the internet
@@ -214,9 +228,9 @@ $("#kioskx").onclick = exitKiosk;
 
 /* ---------- photo-frame slideshow ---------- */
 const fr = {on: false, timer: null, list: [], i: 0, front: "fb", fails: 0};
-async function startFrame() {
+async function startFrame(only) {
   let d; try { d = await (await fetch("cgi-bin/api?a=list", {cache: "no-store"})).json(); } catch (e) { err(e.message); return; }
-  const imgs = d.files.filter(f => IMG.test(f.name));
+  const imgs = d.files.filter(f => IMG.test(f.name) && (!Array.isArray(only) || only.includes(f.name)));
   if (!imgs.length) return toast("No photos to show yet");
   fr.list = imgs.sort(() => Math.random() - .5); fr.i = 0; fr.fails = 0; fr.on = true; fr.front = "fb";
   $("#fa").classList.remove("on"); $("#fb").classList.remove("on");
@@ -245,7 +259,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (fr.on)
 const wifiEsc = v => String(v).replace(/([\\;,:"])/g, "\\$1");
 const SUGGEST = ["Doctor", "Dentist", "Poison control", "School", "Allergies", "Neighbor", "Vet", "Insurance", "Alarm code hint"];
 async function renderInfo() {
-  const root = $("#t-info"); let items;
+  const root = $("#t-wifi"); let items;
   try { items = await load("info"); } catch (e) { err(e.message); return; }
   const wifi = items.find(i => i.type === "wifi"), facts = items.filter(i => i.type !== "wifi");
   root.replaceChildren(wifiCard(wifi), factsCard(facts),

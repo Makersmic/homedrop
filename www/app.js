@@ -22,7 +22,7 @@ const err = m => { $("#err").textContent = m || ""; if (m) setTimeout(() => $("#
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) k === "onclick" || k === "onchange" ? e[k] = v : e.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs)) typeof v === "function" ? e[k] = v : e.setAttribute(k, v);   // onclick, onsubmit… as real handlers
   kids.forEach(k => e.append(k));
   return e;
 };
@@ -60,35 +60,87 @@ async function removeItem(store, id, label, after) {
   if (after) after();
 }
 
-/* ---------- tabs ---------- */
-const TABS = [["today","Today"],["files","Files"],["gallery","Photos"],["calendar","Calendar"],["weather","Weather"],["shopping","Shopping"],["chores","Chores"],["recipes","Recipes"],["notes","Notes"],["info","Info"]];
+/* ---------- tabs ----------
+   Main rail: Today, Calendar, Gallery, Weather, Shopping, Chores, Recipes, Notes, Projects, Settings.
+   Settings pops out a second rail with Theme, View, WiFi, Photos, Files and Info (on a phone: a strip across the top of the page). */
+const SETTINGS = ["theme", "view", "wifi", "photos", "files", "info"];
+const LABELS = {today: "Today", calendar: "Calendar", gallery: "Gallery", weather: "Weather", shopping: "Shopping", chores: "Chores", recipes: "Recipes", notes: "Notes", family: "Family", sitter: "Babysitter", projects: "Projects", settings: "Settings", theme: "Theme", view: "View", wifi: "WiFi", info: "Info", photos: "Photos", files: "Files"};
+const MAIN = ["today", "calendar", "gallery", "weather", "shopping", "chores", "recipes", "notes", "family", "sitter", "projects", "settings"];
+const TABS = [...MAIN.filter(t => t !== "settings"), ...SETTINGS].map(t => [t, LABELS[t]]);
+const PHONE_MORE = ["weather", "chores", "recipes", "notes", "family", "sitter", "projects", "settings"];   // the rest sit in the bottom bar
 const tabs = $("#tabs");
 let curTab = "today";
+const lastSub = () => { try { return SETTINGS.includes(localStorage.sub) ? localStorage.sub : "theme"; } catch { return "theme"; } };
 function show(id) {
+  if (id === "settings") id = lastSub();
+  if (id === "projects" && noProjects) id = "today";
+  if (typeof tabHidden === "function" && tabHidden(id)) id = SETTINGS.includes(id) ? "theme" : "today";
   curTab = id;
+  const inSettings = SETTINGS.includes(id);
   TABS.forEach(([t]) => $("#t-" + t).hidden = t !== id);
-  [...tabs.children].forEach(b => b.setAttribute("aria-selected", b.dataset.t === id));
-  try { localStorage.tab = id; } catch {}
+  [...tabs.children].forEach(b => b.setAttribute("aria-selected", b.id === "morebtn" ? String(PHONE_MORE.includes(id) || inSettings) : String(b.dataset.t === id || (b.dataset.t === "settings" && inSettings))));
+  document.querySelector(".shell").classList.toggle("sub-open", inSettings);
+  document.querySelectorAll("#subnav button, #subbar button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.t === id)));
+  if (typeof sheet !== "undefined") { sheet.hidden = true; moreBtn.setAttribute("aria-expanded", "false"); }
+  try { localStorage.tab = id; if (inSettings) localStorage.sub = id; } catch {}
   stats();
-  ({today: renderToday, info: renderInfo, files: loadFiles, gallery: renderGallery, weather: renderWeather, calendar: renderCal, shopping: () => renderList("shopping"), chores: () => renderList("chores"), recipes: renderRecipes, notes: renderNotes})[id]();
+  ({today: renderToday, wifi: renderInfo, info: renderAbout, view: renderView, files: loadFiles, photos: renderPhotos, gallery: renderMedia, weather: renderWeather, calendar: renderCal, shopping: () => renderList("shopping"), chores: () => renderList("chores"), recipes: renderRecipes, notes: renderNotes, family: renderFamily, sitter: renderSitter, theme: renderTheme, projects: renderProjects})[id]();
 }
 const ICONS = {
   today: '<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><path d="M13 17h8M17 13v8"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>',
+  wifi: '<path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0"/><path d="M12 19.5v.5"/>',
+  view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   files: '<path d="M3 6h7l2 2h9v11H3z"/>',
-  gallery: '<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-5 4 3 3-2 5 4"/>',
+  photos: '<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-5 4 3 3-2 5 4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   weather: '<circle cx="9" cy="9" r="3.5"/><path d="M9 2v2M2 9h2M4 4l1.5 1.5M14 4l-1.5 1.5"/><path d="M8 20h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5 1A3.5 3.5 0 0 0 8 20z"/>',
   shopping: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
   chores: '<path d="M4 6l2 2 3-3M4 14l2 2 3-3M12 7h8M12 15h8"/>',
   recipes: '<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z"/><path d="M8 3c0 2 2 2 2 4M13 3c0 2 2 2 2 4"/>',
-  notes: '<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/>'
+  notes: '<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/>',
+  projects: '<path d="M4 5h9M7 10h12M10 15h9M4 20h12"/>',
+  theme: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3c0-5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'
+  ,sitter: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/>',
+  family: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  gallery: '<rect x="3" y="4" width="18" height="16"/><path d="M10 9l5 3-5 3z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'
 };
-TABS.forEach(([t, label]) => {
-  const ic = el("span", {class: "ic", "aria-hidden": "true"});
-  ic.innerHTML = '<svg viewBox="0 0 24 24" stroke-linecap="square">' + ICONS[t] + "</svg>";   // static, trusted strings
-  tabs.append(el("button", {role: "tab", "data-t": t, onclick: () => show(t)}, ic, el("span", {class: "lb"}, label)));
+const tabIcon = t => { const ic = el("span", {class: "ic", "aria-hidden": "true"}); ic.innerHTML = '<svg viewBox="0 0 24 24" stroke-linecap="square">' + ICONS[t] + "</svg>"; return ic; };   // static, trusted strings
+MAIN.forEach(t => tabs.append(el("button", {role: "tab", "data-t": t, class: PHONE_MORE.includes(t) ? "sec" : "", onclick: () => show(t)}, tabIcon(t), el("span", {class: "lb"}, LABELS[t]))));
+/* the second rail (desktop) and the strip (phone) for Settings */
+const subnav = el("nav", {id: "subnav", role: "tablist", "aria-label": "Settings"});
+const subbar = el("div", {id: "subbar", role: "tablist", "aria-label": "Settings"});
+SETTINGS.forEach(t => {
+  subnav.append(el("button", {role: "tab", "data-t": t, onclick: () => show(t)}, tabIcon(t), el("span", {class: "lb"}, LABELS[t])));
+  subbar.append(el("button", {role: "tab", "data-t": t, onclick: () => show(t)}, el("span", {class: "lb"}, LABELS[t])));
 });
+tabs.after(subnav);
+document.querySelector("main").prepend(subbar);
+
+/* ---------- phone: bottom tab bar + "More" sheet (CSS hides all of this on bigger screens) ---------- */
+const moreBtn = el("button", {role: "tab", id: "morebtn", class: "morebtn", "aria-haspopup": "true", "aria-expanded": "false", onclick: () => toggleMore()}, (() => { const i = el("span", {class: "ic", "aria-hidden": "true"}); i.innerHTML = '<svg viewBox="0 0 24 24" stroke-linecap="square"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'; return i; })(), el("span", {class: "lb"}, "More"));
+tabs.append(moreBtn);
+const sheet = el("div", {id: "moresheet", hidden: ""});
+const sheetBack = el("div", {class: "back", onclick: () => toggleMore(false)});
+const sheetGrid = el("div", {class: "grid", role: "menu"});
+PHONE_MORE.forEach(t => sheetGrid.append(el("button", {role: "menuitem", "data-t": t, onclick: () => { toggleMore(false); show(t); }}, tabIcon(t), el("span", {}, LABELS[t]))));
+sheet.append(sheetBack, sheetGrid);
+document.body.append(sheet);
+function toggleMore(on) {
+  const open = on === undefined ? sheet.hidden : on;
+  sheet.hidden = !open; moreBtn.setAttribute("aria-expanded", String(open));
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !sheet.hidden) toggleMore(false); });
+
+/* The Projects tab only appears when the Project Map (gantt/) is installed */
+let noProjects = false;
+fetch("gantt/", {method: "HEAD", cache: "no-store"}).then(r => { if (r.status === 404) hideProjects(); }).catch(() => {});
+function hideProjects() {
+  noProjects = true;
+  document.querySelectorAll('[data-t="projects"]').forEach(b => b.remove());
+  if (curTab === "projects") show("today");
+}
 
 /* ---------- header stat tiles (double as shortcuts) ---------- */
 $("#today").textContent = new Date().toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
@@ -226,7 +278,7 @@ async function renderCal() {
   for (let d = 1; d <= n; d++) {
     const key = ymd(new Date(view.getFullYear(), view.getMonth(), d));
     const cs = [...new Set(vis.filter(e => occurs(e, key)).map(e => calOf(e).color))].slice(0, 4);
-    const cls = [key === selected && "sel", key === ymd(new Date()) && "today"].filter(Boolean).join(" ");
+    const cls = [key === selected && "sel", key === ymd(new Date()) && "today", cs.length && "has"].filter(Boolean).join(" ");
     g.append(el("button", {class: cls, onclick: () => { selected = key; renderCal(); }}, String(d),
       cs.length ? el("span", {class: "dots"}, ...cs.map(c => el("i", {style: "background:" + COLORS[c]}))) : ""));
   }
@@ -344,6 +396,7 @@ async function renderRecipes() {
   const root = $("#t-recipes");
   let items = []; try { items = await load("recipes"); } catch (e) { err(e.message); }
   root.replaceChildren();
+  if (!rs.edit && !rs.open && typeof famRecipeInbox === "function") { const box = await famRecipeInbox(); if (box) root.append(box); }
   if (rs.edit) return recipeForm(root, rs.edit === "new" ? null : items.find(r => r.id === rs.edit));
   if (rs.open) { const r = items.find(x => x.id === rs.open); if (r) return recipeDetail(root, r); rs.open = null; }
   const q = el("input", {type: "text", placeholder: "Search recipes", value: rs.q, style: "flex:1 1 160px"});
@@ -373,6 +426,7 @@ function recipeDetail(root, r) {
     recipeActions(r),
     el("div", {class: "row", style: "margin-top:14px"},
       el("button", {class: "p", onclick: () => { rs.edit = r.id; renderRecipes(); }}, "Edit"),
+      el("button", {class: "l", onclick: e => famSendRecipe(r, e.target.closest(".card"))}, "Send to a home"),
       el("button", {class: "l", onclick: async () => {
         if (!confirm("Delete \"" + r.title + "\"?")) return;
         await mutate("recipes", a => a.filter(x => x.id !== r.id)); delPhoto(r.photo); rs.open = null; renderRecipes();
@@ -409,7 +463,9 @@ function recipeForm(root, r) {
 /* ---------- photo gallery ---------- */
 const IMG = /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i;
 const thumbFail = new Set();
-let galItems = [], galTiles = new Map(), lbIdx = -1;
+let galItems = [], galTiles = new Map(), lbIdx = -1, lbCanDelete = true;
+const VID = /\.(mp4|m4v|mov|webm|ogv)$/i;
+const isVid = n => VID.test(n);
 const fileUrl = n => "files/" + encodeURIComponent(n);
 const thumbUrl = n => "thumbs/" + encodeURIComponent(n) + ".jpg";
 async function sendThumb(src, name) {
@@ -423,14 +479,14 @@ function setTile(f, tile) {
   tile.classList.remove("wait"); tile.replaceChildren();
   if (f.thumb) tile.append(el("img", {src: thumbUrl(f.name), alt: "", loading: "lazy", draggable: "false"}));
   else if (thumbFail.has(f.name)) tile.append((f.name.split(".").pop() || "img").toUpperCase());
-  else tile.classList.add("wait");
+  else { const im = el("img", {src: fileUrl(f.name), alt: "", loading: "lazy", draggable: "false"}); im.onerror = () => { im.remove(); tile.classList.add("wait"); }; tile.append(im); }   // original shows until its small copy is made
 }
 let thumbBusy = false;
 async function makeThumbs() {
   if (thumbBusy) return; thumbBusy = true;
   try {
     for (const f of galItems) {
-      if (f.thumb || thumbFail.has(f.name)) continue;
+      if (f.thumb || thumbFail.has(f.name) || !IMG.test(f.name)) continue;
       try {
         const blob = await (await fetch(fileUrl(f.name))).blob();
         f.thumb = await sendThumb(blob, f.name);
@@ -440,11 +496,12 @@ async function makeThumbs() {
     }
   } finally { thumbBusy = false; }
 }
-async function renderGallery() {
-  const root = $("#t-gallery");
+async function renderPhotos() {
+  const root = $("#t-photos");
   let d;
   try { d = await (await fetch("cgi-bin/api?a=list", {cache: "no-store"})).json(); if (d.error) throw new Error(d.error); } catch (e) { err(e.message); return; }
   galItems = d.files.filter(f => IMG.test(f.name)).sort((a, b) => b.mtime - a.mtime);
+  lbCanDelete = true;
   galTiles = new Map(); root.replaceChildren();
   const input = el("input", {type: "file", multiple: "", hidden: "", accept: "image/*,video/*"});
   input.onchange = () => { const l = [...input.files]; input.value = ""; if (l.length) uploadAll(l); };
@@ -460,18 +517,122 @@ async function renderGallery() {
   root.querySelector(".card").append(input); input.id = "gpick";
   makeThumbs();
 }
+
+/* ---------- Gallery: view every photo and video in HomeDrop (viewing only; deleting is under Settings > Photos / Files) ---------- */
+let mediaFilter = "all", albums = [], picking = null, renaming = false, newGallery = false;
+const albumOf = id => albums.find(a => a.id === id);
+const curAlbum = () => mediaFilter.startsWith("album:") ? albumOf(mediaFilter.slice(6)) : null;
+async function saveAlbums(fn) { await mutate("albums", a => { fn(a); return a; }); albums = await load("albums").catch(() => albums); }
+async function renderMedia() {
+  const root = $("#t-gallery");
+  let d;
+  try { d = await (await fetch("cgi-bin/api?a=list", {cache: "no-store"})).json(); if (d.error) throw new Error(d.error); } catch (e) { err(e.message); return; }
+  try { albums = (await load("albums")).filter(a => a && typeof a.id === "string" && Array.isArray(a.items)); } catch { albums = []; }
+  if (mediaFilter.startsWith("album:") && !curAlbum()) mediaFilter = "all";
+  const all = d.files.filter(f => IMG.test(f.name) || isVid(f.name)).sort((a, b) => b.mtime - a.mtime);
+  const nP = all.filter(f => IMG.test(f.name)).length, nV = all.length - nP;
+  const alb = curAlbum();
+  const inAlb = alb ? all.filter(f => alb.items.includes(f.name)) : [];
+  galItems = picking ? all : alb ? inAlb : all.filter(f => mediaFilter === "all" || (mediaFilter === "photos" ? IMG.test(f.name) : isVid(f.name)));
+  lbCanDelete = false;
+  galTiles = new Map(); root.replaceChildren();
+  const pickSet = new Set(picking && alb ? alb.items : []);
+  const go = k => { mediaFilter = k; picking = null; renaming = false; newGallery = false; renderMedia(); };
+  const chip = (k, label, n) => el("button", {class: "chip" + (mediaFilter === k ? " sel" : ""), type: "button", "aria-pressed": String(mediaFilter === k), onclick: () => go(k)}, label + (n == null ? "" : " " + n));
+  const grid = el("div", {class: "gal big"});
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const v = e.target; v.src = v.dataset.src; io.unobserve(v); } }), {rootMargin: "200px"}) : null;
+  galItems.forEach((f, i) => {
+    const tile = el("button", {class: "gt", onclick: () => { if (!picking) return openLb(i); if (pickSet.has(f.name)) pickSet.delete(f.name); else pickSet.add(f.name); tile.classList.toggle("picked", pickSet.has(f.name)); tile.setAttribute("aria-pressed", String(pickSet.has(f.name))); cnt.textContent = pickSet.size + " chosen"; }, "aria-label": f.name});
+    if (picking) { tile.classList.toggle("picked", pickSet.has(f.name)); tile.setAttribute("aria-pressed", String(pickSet.has(f.name))); }
+    if (isVid(f.name)) {
+      const v = el("video", {muted: "", playsinline: "", preload: "metadata", "data-src": fileUrl(f.name) + "#t=0.1", "aria-hidden": "true"});
+      v.muted = true; tile.classList.add("vid"); tile.append(v, el("span", {class: "play", "aria-hidden": "true"}, "▶"), el("span", {class: "cap"}, f.name));
+      io ? io.observe(v) : (v.src = v.dataset.src);
+    } else { galTiles.set(f.name, tile); setTile(f, tile); }
+    if (picking) tile.append(el("span", {class: "tick", "aria-hidden": "true"}, "✓"));
+    grid.append(tile);
+  });
+  const cnt = el("span", {class: "mute"}, pickSet.size + " chosen");
+  if (!galItems.length) grid.append(el("div", {class: "mute"}, alb ? "Nothing in this gallery yet. Press Add photos and videos." : all.length ? "Nothing of that kind yet." : "No photos or videos yet. Add some under Settings > Files."));
+  const chips = el("div", {class: "chips", style: "margin-top:10px"}, chip("all", "All", all.length), chip("photos", "Photos", nP), chip("videos", "Videos", nV));
+  albums.forEach(a => chips.append(chip("album:" + a.id, a.name, all.filter(f => a.items.includes(f.name)).length)));
+  chips.append(el("button", {class: "chip add", type: "button", onclick: () => { newGallery = !newGallery; renderMedia(); }}, "＋ New gallery"));
+  const kids = [el("div", {class: "row", style: "justify-content:space-between;gap:10px;flex-wrap:wrap"}, el("strong", {}, "Gallery"), el("span", {class: "mute"}, nP + " photos · " + nV + " videos"),
+    (alb ? inAlb : all).some(f => IMG.test(f.name)) ? el("button", {class: "l", onclick: () => startFrame(alb ? inAlb.map(f => f.name) : undefined)}, "▶ Slideshow") : ""), chips];
+  if (newGallery) {
+    const inp = el("input", {type: "text", maxlength: "40", placeholder: "Gallery name, e.g. Summer 2026", "aria-label": "Gallery name", required: ""});
+    kids.push(el("form", {class: "row", style: "margin-top:10px", onsubmit: async e => {
+      e.preventDefault(); const name = inp.value.trim().replace(/\s+/g, " "); if (!name) return;
+      const id = uid(); await saveAlbums(a => { a.push({id, name, items: []}); }); newGallery = false; go("album:" + id);
+    }}, inp, el("button", {class: "p"}, "Create"), el("button", {class: "l", type: "button", onclick: () => { newGallery = false; renderMedia(); }}, "Cancel")));
+    setTimeout(() => inp.focus(), 0);
+  }
+  if (alb && !picking) {
+    const head = el("div", {class: "row albhead", style: "margin-top:12px;gap:8px;flex-wrap:wrap"});
+    if (renaming) {
+      const inp = el("input", {type: "text", value: alb.name, maxlength: "40", "aria-label": "Gallery name", required: ""});
+      head.append(el("form", {class: "row", style: "flex:1", onsubmit: async e => { e.preventDefault(); const n = inp.value.trim().replace(/\s+/g, " "); if (!n) return; await saveAlbums(a => { const x = a.find(y => y.id === alb.id); if (x) x.name = n; }); renaming = false; renderMedia(); }}, inp, el("button", {class: "p"}, "Save"), el("button", {class: "l", type: "button", onclick: () => { renaming = false; renderMedia(); }}, "Cancel")));
+    } else head.append(el("strong", {class: "grow"}, alb.name), el("button", {class: "p", type: "button", onclick: () => { picking = alb.id; renderMedia(); }}, "＋ Add photos and videos"),
+      el("button", {class: "l", type: "button", onclick: () => { renaming = true; renderMedia(); }}, "Rename"),
+      el("button", {class: "l", type: "button", onclick: e => famShareAlbum(alb, e.target.closest(".card"))}, "Share with a home"),
+      el("button", {class: "l", type: "button", onclick: async () => {
+        if (!confirm(`Delete the gallery "${alb.name}"? The photos and videos themselves stay in HomeDrop.`)) return;
+        const gone = copyOf(alb), at = albums.findIndex(x => x.id === alb.id);
+        await saveAlbums(a => { const k = a.findIndex(x => x.id === alb.id); if (k >= 0) a.splice(k, 1); }); go("all");
+        toast("Deleted gallery " + gone.name, "Undo", async () => { await saveAlbums(a => { if (!a.some(x => x.id === gone.id)) a.splice(Math.min(at, a.length), 0, gone); }); go("album:" + gone.id); });
+      }}, "Delete gallery"));
+    kids.push(head);
+  }
+  if (picking && alb) kids.push(el("div", {class: "row pickbar", style: "margin-top:12px;gap:10px;flex-wrap:wrap"}, el("strong", {class: "grow"}, "Choose for " + alb.name), cnt,
+    el("button", {class: "p", type: "button", onclick: async () => { const keep = [...pickSet]; await saveAlbums(a => { const x = a.find(y => y.id === alb.id); if (x) x.items = keep; }); picking = null; renderMedia(); toast("Saved " + keep.length + " in " + alb.name); }}, "Done"),
+    el("button", {class: "l", type: "button", onclick: () => { picking = null; renderMedia(); }}, "Cancel")));
+  kids.push(grid);
+  root.append(el("div", {class: "card"}, ...kids));
+  makeThumbs();
+}
+const copyOf = o => JSON.parse(JSON.stringify(o));
 function openLb(i) {
   if (i < 0 || i >= galItems.length) return;
   lbIdx = i; const f = galItems[i];
   $("#lb").hidden = false; document.body.style.overflow = "hidden";
-  const img = $("#lbi"); img.style.display = ""; img.onerror = () => { img.style.display = "none"; $("#lbt").textContent = f.name + ": this device can't preview this format. Use Download."; };
-  img.src = fileUrl(f.name);
+  const img = $("#lbi"), vid = $("#lbv");
+  vid.pause(); vid.removeAttribute("src"); vid.hidden = true;
+  if (isVid(f.name)) {
+    img.style.display = "none"; img.removeAttribute("src");
+    vid.hidden = false; vid.src = fileUrl(f.name); vid.onerror = () => { $("#lbt").textContent = f.name + ": this device can't play this video. Use Download."; }; vid.play().catch(() => {});
+  } else {
+    img.style.display = ""; img.onerror = () => { img.style.display = "none"; $("#lbt").textContent = f.name + ": this device can't preview this format. Use Download."; };
+    img.src = fileUrl(f.name);
+  }
+  lbAlbums(f);
+  $("#lbdel").hidden = !lbCanDelete;
+  $("#lbbg").hidden = /\.(heic|heif)$/i.test(f.name);
   $("#lbt").textContent = f.name + " · " + human(f.size) + " · " + new Date(f.mtime * 1000).toLocaleDateString();
   const dl = $("#lbd"); dl.href = fileUrl(f.name); dl.setAttribute("download", f.name);
   $("#lbp").style.visibility = i > 0 ? "" : "hidden"; $("#lbn").style.visibility = i < galItems.length - 1 ? "" : "hidden";
 }
-function closeLb() { $("#lb").hidden = true; $("#lbi").removeAttribute("src"); document.body.style.overflow = ""; lbIdx = -1; }
+function closeLb() { $("#lb").hidden = true; $("#lbi").removeAttribute("src"); const v = $("#lbv"); v.pause(); v.removeAttribute("src"); v.hidden = true; document.body.style.overflow = ""; lbIdx = -1; }
+/* lightbox: put this photo or video in one of your galleries, or take it out of the one you are looking at */
+function lbAlbums(f) {
+  const sel = $("#lbalb"), rm = $("#lbrm"), here = curAlbum();
+  sel.replaceChildren(el("option", {value: ""}, albums.length ? "Add to gallery…" : "No galleries yet"));
+  albums.forEach(a => sel.append(el("option", {value: a.id}, (a.items.includes(f.name) ? "✓ " : "") + a.name)));
+  sel.hidden = !albums.length || lbCanDelete; rm.hidden = !here || lbCanDelete || !here.items.includes(f.name);
+}
+$("#lbalb").onchange = async e => {
+  const id = e.target.value, f = galItems[lbIdx]; if (!id || !f) return;
+  const a = albumOf(id); if (!a) return;
+  if (a.items.includes(f.name)) { toast(f.name + " is already in " + a.name); lbAlbums(f); return; }
+  await saveAlbums(l => { const x = l.find(y => y.id === id); if (x && !x.items.includes(f.name)) x.items.push(f.name); });
+  toast("Added to " + a.name); lbAlbums(f);
+};
+$("#lbrm").onclick = async () => {
+  const here = curAlbum(), f = galItems[lbIdx]; if (!here || !f) return;
+  await saveAlbums(l => { const x = l.find(y => y.id === here.id); if (x) x.items = x.items.filter(n => n !== f.name); });
+  toast("Removed from " + here.name); closeLb(); renderMedia();
+};
 $("#lbx").onclick = closeLb;
+$("#lbbg").onclick = () => { const f = galItems[lbIdx]; if (f) setBackground(f.name); };
 $("#lbp").onclick = () => openLb(lbIdx - 1);
 $("#lbn").onclick = () => openLb(lbIdx + 1);
 $("#lb").addEventListener("click", e => { if (e.target.id === "lb") closeLb(); });
@@ -482,7 +643,7 @@ $("#lb").addEventListener("touchend", e => { if (tx === null) return; const dx =
 $("#lbdel").onclick = async () => {
   const f = galItems[lbIdx]; if (!f) return;
   if (!(await trashFile(f.name))) return;
-  closeLb(); renderGallery();
+  closeLb(); renderPhotos();
 };
 
 /* ---------- weather (Open-Meteo, free, no key; fetched by the browser) ---------- */
@@ -569,16 +730,38 @@ function weatherSetup(root) {
 }
 
 /* ---------- notes board ---------- */
+/* A note can also be posted on the Today page for a while: at least a day, or a week. */
+const DAY_MS = 864e5;
+const POST_LEN = {"1d": 1, "1w": 7};
+const isPosted = n => !!(n.until && n.until > Date.now());
+const untilText = n => new Date(n.until).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+async function postNote(id, kind) {
+  const now = Date.now();
+  await mutate("notes", a => { const n = a.find(x => x.id === id); if (!n) return; n.post = kind; n.postedAt = now; n.until = now + POST_LEN[kind] * DAY_MS; });
+  renderNotes();
+}
 async function renderNotes() {
   const root = $("#t-notes");
   let notes = []; try { notes = await load("notes"); } catch (e) { err(e.message); }
   root.replaceChildren();
   const ta = el("textarea", {rows: 3, placeholder: "Leave a note for the household…", maxlength: 1000, style: "width:100%"});
-  const form = el("form", {class: "card"}, ta, el("div", {style: "margin-top:8px"}, el("button", {class: "p"}, "Post")));
-  form.onsubmit = async e => { e.preventDefault(); if (!ta.value.trim()) return; await mutate("notes", a => { a.unshift({id: uid(), text: ta.value.trim(), ts: Date.now()}); }); renderNotes(); };
+  const sel = el("select", {"aria-label": "Post on the Today page"}, el("option", {value: ""}, "Notes page only"), el("option", {value: "1d"}, "Also post on Today for 1 day"), el("option", {value: "1w"}, "Also post on Today for 1 week"));
+  const form = el("form", {class: "card"}, ta, el("div", {class: "row", style: "margin-top:8px;gap:10px;flex-wrap:wrap"}, el("button", {class: "p"}, "Post"), sel));
+  form.onsubmit = async e => {
+    e.preventDefault(); if (!ta.value.trim()) return;
+    const now = Date.now(), k = sel.value, item = {id: uid(), text: ta.value.trim(), ts: now};
+    if (k) { item.post = k; item.postedAt = now; item.until = now + POST_LEN[k] * DAY_MS; }
+    await mutate("notes", a => { a.unshift(item); }); renderNotes();
+  };
   root.append(form);
-  notes.forEach(n => root.append(el("div", {class: "card"},
-    el("div", {class: "note"}, n.text),
-    el("div", {class: "row", style: "justify-content:space-between"}, el("span", {class: "mute"}, new Date(n.ts).toLocaleString()),
-      el("button", {class: "l", onclick: () => removeItem("notes", n.id, "note", renderNotes)}, "Delete")))));
+  notes.forEach(n => {
+    const on = isPosted(n);
+    const ctl = on
+      ? [el("span", {class: "pbadge"}, "On Today until " + untilText(n)), n.post === "1d" ? el("button", {class: "l", onclick: () => postNote(n.id, "1w")}, "Make it 1 week") : ""]
+      : [el("button", {class: "l", onclick: () => postNote(n.id, "1d")}, "Post on Today · 1 day"), el("button", {class: "l", onclick: () => postNote(n.id, "1w")}, "· 1 week")];
+    root.append(el("div", {class: "card" + (on ? " posted" : "")},
+      el("div", {class: "note"}, n.text),
+      el("div", {class: "row", style: "justify-content:space-between;gap:6px;flex-wrap:wrap"}, el("span", {class: "mute"}, new Date(n.ts).toLocaleString()),
+        el("span", {class: "row", style: "gap:6px;flex-wrap:wrap"}, ...ctl, el("button", {class: "l", onclick: () => removeItem("notes", n.id, "note", renderNotes)}, "Delete")))));
+  });
 }

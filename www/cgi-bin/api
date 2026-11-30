@@ -22,7 +22,7 @@ THUMBS=$ROOT/thumbs
 TRASH=$ROOT/trash
 MAXPHOTO=4194304
 MAXJSON=524288
-STORES="calendar calendars shopping chores notes recipes weather info"
+STORES="calendar calendars shopping chores notes recipes weather info theme sitter albums view"
 
 param() { printf '%s' "$QUERY_STRING" | tr '&' '\n' | sed -n "s/^$1=//p" | head -n1; }
 urldecode() { printf '%b' "$(printf '%s' "$1" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')"; }

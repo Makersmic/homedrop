@@ -1,0 +1,18 @@
+#!/bin/bash
+# Announces the name homedrop.local on the home network (mDNS), pointing at this computer's current address.
+# Run by homedrop-mdns.service. If the address changes (new DHCP lease, Wi-Fi switch), it re-announces.
+NAME="${1:-homedrop.local}"
+ip_now() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1; }
+pub=""; ip=""
+trap '[ -n "$pub" ] && kill "$pub" 2>/dev/null' EXIT
+while true; do
+  now=$(ip_now)
+  if [ -n "$now" ] && { [ "$now" != "$ip" ] || ! kill -0 "$pub" 2>/dev/null; }; then
+    [ -n "$pub" ] && kill "$pub" 2>/dev/null
+    ip=$now
+    avahi-publish -a -R "$NAME" "$ip" >/dev/null 2>&1 &
+    pub=$!
+    echo "announcing $NAME -> $ip"
+  fi
+  sleep 15
+done

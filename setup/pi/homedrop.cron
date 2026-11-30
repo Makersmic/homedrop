@@ -1,0 +1,5 @@
+# HomeDrop housekeeping (installed as /etc/cron.d/homedrop; only runs while the data drive is mounted)
+30 3 * * * root grep -q ' /mnt/data ' /proc/mounts && find /mnt/data/trash -type f -mtime +30 -exec rm -f {} \;
+45 3 * * * root grep -q ' /mnt/data ' /proc/mounts && mkdir -p /mnt/data/backups && tar -cf - -C /mnt/data appdata | gzip > /mnt/data/backups/appdata-$(date +\%a).tgz
+# the TV browser restarts nightly so it never slowly fills the Pi's 1 GB of memory
+15 4 * * * root systemctl is-active --quiet homedrop-kiosk && systemctl restart homedrop-kiosk

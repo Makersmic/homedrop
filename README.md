@@ -1,4 +1,19 @@
-# HomeDrop (MR3020 home file drop + family board)
+# HomeDrop (home file drop + family board)
+
+**New here? Read the [User manual](docs/USER-MANUAL.md)**: install, every tab, themes and backgrounds, the Project Map, safety and troubleshooting, with screenshots.
+
+> **Now hosted on a normal computer** (the MR3020 and Raspberry Pi routes below still work but are parked).
+> `./server/install-home-server.sh` sets it up as a background service on this machine (no sudo): web page at
+> `http://localhost:8080/`, data in `~/homedrop-data`, starts at boot. Phones use `http://<this-computer>:8080/`; open the
+> port to your home network once with `sudo ufw allow from 192.168.1.0/24 to any port 8080 proto tcp`.
+> Check it with `systemctl --user status homedrop`; logs `journalctl --user -u homedrop`.
+> Name: **http://homedrop.local:8080/** works now (announced by `homedrop-mdns.service`). `sudo ./server/setup-network.sh` once (opens the firewall, frees port 80) makes it just **http://homedrop.local/**.
+> **Phone:** narrow screens get a bottom tab bar with a More sheet. **Projects tab:** the Project Map (`gantt/`) shown inside HomeDrop at `/gantt/`, in the same theme; it is served by its own small loopback service (`projectmap.service`) and its changes need the household PIN when one is set.
+> **Notes** can be posted on the Today page for 1 day or 1 week; the **Babysitter** page holds instructions, kids' details, numbers, schedule, meal plan and a tick-off checklist (view-only Sitter view, print, and a private **sitter link** that shows only that page).
+> **Settings** (Theme, View, WiFi, Photos, Files, Info) opens a second rail; **Gallery** shows every photo and video; Theme also sets a background picture, how it is shown and panel opacity. Calendar days with events have an orange border.
+> **Theme tab:** the 23 Rhino Studio colour themes, day/night, text colour and typefaces. Apply keeps a theme for everyone, including the TV.
+
+# (original MR3020 notes follow)
 
 Plug the MR3020 into your home router by Ethernet. It joins the LAN, broadcasts a
 password-protected Wi-Fi network bridged onto it, and serves a web page at
@@ -19,7 +34,7 @@ password-protected Wi-Fi network bridged onto it, and serves a web page at
 - **Recipes**: pin a web page (title + link) or write your own with a photo; searchable
 - **Shopping / Chores / Notes**: shared lists, **rotating weekly chores**, a message board; recipes
   add their ingredients to the list or plan a meal on the calendar
-- **Info**: guest Wi-Fi **QR code** and a household/emergency card you can print for the fridge
+- **WiFi**: guest Wi-Fi **QR code** and a household/emergency card you can print for the fridge
 - **Photo frame** slideshow, optional **household PIN**, nightly data backups
 
 Everything is stored on the USB drive (`/mnt/data/share`, `/mnt/data/appdata/*.json`).
@@ -124,3 +139,7 @@ on real hardware yet. Most likely to need a tweak: the Wi-Fi radio name (`radio0
 Shared PIN login, photo thumbnails, per-person colours on the calendar,
 iCal export so phones can subscribe, mDNS (`homedrop.local`), a nightly
 backup of `appdata/`.
+
+> **Updates**: Settings > Info shows your version and updates HomeDrop from GitHub releases or from a dropped file (a household PIN is required). Your own galleries live in Gallery; Settings > View chooses which tabs show; Theme can be for every screen or this device only, with adjustable rounded corners.
+
+> **Family**: pair your HomeDrop with relatives' homes over Tailscale and send each other messages (`setup/tailscale-setup.sh` automates the Tailscale side). See `docs/FAMILY-CIRCLE-DESIGN.md`.

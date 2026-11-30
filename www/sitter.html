@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6d2">
+<title>Babysitter</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="fonts.css">
+<script src="theme-boot.js"></script>
+<style>
+  body{display:block;overflow:auto}
+  .solo{max-width:760px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
+  .solo header{border:0;background:none;padding:0 0 10px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+  .solo h1{font-size:2.6rem}
+  .solo .stamp{color:var(--mute);font-size:.85rem}
+  .solo .gone{margin-top:30px;text-align:center}
+  @media print{.solo header button{display:none}}
+</style>
+</head>
+<body>
+<div class="solo">
+  <header><h1>Babysitter<i>.</i></h1><div><button class="p noprint" id="print" type="button">🖨️ Print</button></div></header>
+  <div id="err" role="alert"></div>
+  <div id="sp"></div>
+  <p class="stamp" id="stamp"></p>
+</div>
+<script src="sitter-view.js"></script>
+<script src="sitter-page.js"></script>
+</body>
+</html>

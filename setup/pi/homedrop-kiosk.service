@@ -1,0 +1,27 @@
+[Unit]
+Description=HomeDrop TV display (cage + Chromium kiosk)
+After=systemd-user-sessions.service plymouth-quit-wait.service lighttpd.service systemd-logind.service
+Wants=systemd-logind.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+Type=simple
+User=kiosk
+ExecStart=/usr/local/bin/homedrop-session
+Restart=always
+RestartSec=5
+UtmpIdentifier=tty1
+UtmpMode=user
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+PAMName=homedrop-kiosk
+
+[Install]
+WantedBy=graphical.target

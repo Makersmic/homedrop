@@ -1,0 +1,8 @@
+#!/bin/bash
+# Make the data folders and give the web server (www-data) ownership. Safe to run on every boot.
+D=/mnt/data
+grep -q " $D " /proc/mounts || { echo "HOMEDATA drive not mounted; nothing to do"; exit 0; }
+mkdir -p $D/share $D/appdata $D/photos $D/thumbs $D/trash $D/backups
+# files written by the old router (root) or a freshly formatted drive: hand them to www-data (ignored on FAT32)
+find $D -xdev ! -user www-data -exec chown www-data:www-data {} + 2>/dev/null || true
+exit 0

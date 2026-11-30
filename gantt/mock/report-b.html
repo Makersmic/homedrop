@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report mock B: folded tabs</title>
+<style>
+/* MOCK B. Leans on the infographic references: fold-over colour tabs with giant numbers, icon-circle timeline,
+   cream paper. Static sample data (FE2-FE6 on the toolhead). Not wired to the app. */
+:root{--paper:#efe6d2;--card:#f8f2e4;--ink:#1b1b1b;--mute:#6a6454;--pink:#e8456b;--teal:#3fb6a8;--brown:#4a3326;--orange:#f08a24;--mustard:#e4a83a;--plum:#6d4f93;--sage:#8fae6e;
+ --disp:"Anton","Bebas Neue","Oswald",Impact,"Nimbus Sans Narrow","Liberation Sans Narrow","Arial Narrow",sans-serif;--body:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#cfc6b0;font:15px/1.4 var(--body);color:var(--ink);display:flex;justify-content:center;padding:24px}
+.panel{zoom:.8;width:860px;max-width:100%;background:var(--paper);border:4px solid var(--ink);box-shadow:10px 10px 0 var(--ink);position:relative;overflow:hidden}
+@media (prefers-color-scheme:dark){body{background:#0c0c0c}}
+
+/* masthead: tilted ribbon + big title */
+.mast{position:relative;padding:26px 28px 22px;background:var(--card);border-bottom:4px solid var(--ink)}
+.mast::before{content:"";position:absolute;left:0;top:0;bottom:0;width:18px;background:linear-gradient(var(--pink) 0 25%,var(--teal) 25% 50%,var(--brown) 50% 75%,var(--orange) 75%)}
+.crumbs{font:400 1rem/1 var(--disp);letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin-left:14px}
+h1{margin:8px 0 14px 14px;font:400 clamp(2.4rem,6vw,4.2rem)/.88 var(--disp);text-transform:uppercase;-webkit-text-stroke:.025em currentColor;animation:wipe .8s cubic-bezier(.7,0,.2,1) both}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;border:2px solid var(--ink);font:400 1rem/1.1 var(--disp);letter-spacing:.07em;text-transform:uppercase;background:var(--paper)}
+.chip.s{background:var(--orange);animation:stamp .5s cubic-bezier(.3,1.6,.5,1) both .5s}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.x{position:absolute;right:14px;top:14px;display:flex;gap:6px}
+.x button{width:36px;height:36px;border:2px solid var(--ink);background:var(--ink);color:var(--paper);font-size:1.3rem}
+
+/* KPI row: ring + big number */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:4px solid var(--ink)}
+.kpi{padding:18px 14px;display:flex;align-items:center;gap:14px;border-right:3px solid var(--ink);animation:rise .5s both}
+.kpi:last-child{border-right:0}.kpi:nth-child(2){animation-delay:.1s}.kpi:nth-child(3){animation-delay:.2s}
+.kpi svg{width:76px;height:76px;transform:rotate(-90deg);flex:none}
+.kpi circle{fill:none;stroke-width:12}.kpi .t{stroke:rgba(0,0,0,.14)}
+.kpi .a{stroke:var(--c);stroke-dasharray:213.6;stroke-dashoffset:calc(213.6*(1 - var(--p)/100));animation:ring 1.2s cubic-bezier(.2,.8,.2,1) both .3s}
+.kpi b{display:block;font:400 3.2rem/.9 var(--disp)}.kpi b small{font-size:.45em}
+.kpi span{font:400 1rem/1.1 var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+
+/* chevron timeline with icon circles */
+.tl{padding:26px 28px 20px;position:relative}
+.tl h2,.sec h2,.log h2{margin:0 0 14px;font:400 1.1rem/1 var(--disp);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.chev{display:flex;filter:drop-shadow(3px 3px 0 var(--ink))}
+.chev div{flex:1;height:44px;padding:0 0 0 22px;display:flex;align-items:center;font:400 1.35rem/1 var(--disp);letter-spacing:.05em;color:#fff;clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%,16px 50%);margin-right:-8px;animation:grow .6s cubic-bezier(.2,.8,.2,1) both}
+.chev div:nth-child(1){background:var(--pink);clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%)}
+.chev div:nth-child(2){background:var(--orange);animation-delay:.12s}.chev div:nth-child(3){background:var(--teal);animation-delay:.24s}.chev div:nth-child(4){background:var(--brown);animation-delay:.36s}
+.pins{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:-4px}
+.pin{text-align:center;padding:0 6px;animation:rise .5s both .5s}
+.pin .ic{width:64px;height:64px;margin:6px auto 8px;border-radius:50%;border:5px solid var(--c);background:var(--card);display:grid;place-items:center;position:relative;transition:transform .25s}
+.pin:hover .ic{transform:translateY(-6px) rotate(-6deg)}
+.pin .ic::before{content:"";position:absolute;left:50%;top:-12px;width:3px;height:12px;background:var(--c);transform:translateX(-50%)}
+.pin svg{width:28px;height:28px;stroke:var(--c);fill:none;stroke-width:2.4}
+.pin b{display:block;font:400 1.15rem/1 var(--disp);letter-spacing:.05em;text-transform:uppercase;color:var(--c)}
+.pin span{font-size:.76rem;color:var(--mute)}
+.quiet{margin:12px 0 0;border:2px dashed var(--pink);color:var(--pink);padding:6px 10px;font-weight:700;font-size:.84rem}
+
+/* the four fold tabs (reference: 1 2 3 4) */
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:44px 20px 20px;background:var(--card);border-top:4px solid var(--ink);border-bottom:4px solid var(--ink);position:relative}
+.fold{position:relative;margin:0 -6px;padding:46px 14px 16px;border-radius:26px 26px 0 0;color:#fff;min-height:330px;background:var(--c);box-shadow:-6px 0 0 rgba(0,0,0,.22);transition:transform .3s cubic-bezier(.2,.8,.2,1);animation:rise .6s both}
+.fold:nth-child(1){--c:var(--pink);animation-delay:.1s}.fold:nth-child(2){--c:var(--teal);animation-delay:.2s}.fold:nth-child(3){--c:var(--brown);animation-delay:.3s}.fold:nth-child(4){--c:var(--orange);animation-delay:.4s}
+.fold:hover{transform:translateY(-10px)}
+.fold .num{position:absolute;left:12px;top:-34px;font:400 5rem/1 var(--disp);color:var(--c);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:3px 3px 0 var(--ink)}
+.fold h3{margin:0 0 2px;font:400 1.5rem/1 var(--disp);letter-spacing:.05em;text-transform:uppercase}
+.fold .sub{font-size:.72rem;opacity:.85;margin:0 0 10px}
+.fold ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fold li{display:flex;gap:7px;align-items:flex-start;font-size:.8rem;line-height:1.25;cursor:pointer;padding:6px 6px;background:rgba(0,0,0,.14);border-radius:8px;transition:background .15s}
+.fold li:hover{background:rgba(0,0,0,.26)}
+.fold li i{flex:none;width:17px;height:17px;border:2.5px solid #fff;border-radius:50%;margin-top:1px;position:relative;transition:background .15s}
+.fold li.ok i{background:#fff}.fold li.ok i::after{content:"✓";position:absolute;inset:-1px 0 0 0;text-align:center;font:700 .7rem/15px var(--body);color:var(--c)}
+.fold li.ok span{text-decoration:line-through;opacity:.65}
+.fold .who{margin-left:auto;font:400 .7rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;background:#fff;color:var(--ink);padding:2px 5px;border-radius:9px}
+.fold .add{margin-top:10px;width:100%;border:2px dashed rgba(255,255,255,.7);background:transparent;color:#fff;padding:6px;font:400 .95rem/1 var(--disp);letter-spacing:.08em;text-transform:uppercase;border-radius:8px}
+.fold .drop{border:2px dashed rgba(255,255,255,.8);border-radius:10px;padding:14px 8px;text-align:center;font-size:.76rem}
+.fold .drop b{display:block;font:400 1.2rem/1 var(--disp);letter-spacing:.05em;margin-bottom:3px}
+.fold .file{margin-top:8px;display:flex;gap:7px;align-items:center;background:rgba(0,0,0,.14);border-radius:8px;padding:5px;font-size:.74rem}
+.fold .file b{flex:none;width:30px;height:30px;border-radius:6px;background:#fff;color:var(--c);display:grid;place-items:center;font:400 .8rem/1 var(--disp)}
+
+/* session log: vertical icon timeline */
+.log{padding:24px 28px 8px;position:relative}
+.vt{position:relative;margin:0 0 0 0;padding-left:64px}
+.vt::before{content:"";position:absolute;left:25px;top:4px;bottom:4px;width:5px;background:linear-gradient(var(--teal),var(--pink),var(--orange));border-radius:3px;transform-origin:top;animation:grow2 1s both .3s}
+.ev{position:relative;margin-bottom:16px;animation:slide .5s both}
+.ev:nth-child(2){animation-delay:.15s}.ev:nth-child(3){animation-delay:.3s}
+.ev .dot{position:absolute;left:-64px;top:-2px;width:52px;height:52px;border-radius:50%;background:var(--card);border:5px solid var(--c);display:grid;place-items:center;font:700 1.2rem/1 var(--body);color:var(--c)}
+.ev em{font:400 .95rem/1 var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--c);font-style:normal}
+.ev p{margin:3px 0 0;font-size:.9rem}
+.ev.w{--c:#5d8f3f}.ev.f{--c:var(--pink)}.ev.p{--c:var(--orange)}
+.noteboard{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:6px 28px 26px}
+.note{background:#fff7c9;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px 12px;font-size:.86rem;transform:rotate(-1deg);animation:rise .5s both}
+.note:nth-child(2){transform:rotate(1.2deg);background:#d8efe9}
+.note em{display:block;font:400 .85rem/1 var(--disp);letter-spacing:.08em;text-transform:uppercase;color:var(--pink);font-style:normal;margin-bottom:3px}
+.sec{padding:0 28px}
+
+@keyframes rise{from{opacity:0;transform:translateY(20px)}}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}}
+@keyframes grow{from{transform:scaleX(0);transform-origin:left;opacity:0}}
+@keyframes grow2{from{transform:scaleY(0)}}
+@keyframes ring{from{stroke-dashoffset:213.6}}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}}
+@keyframes stamp{from{transform:rotate(-14deg) scale(2.2);opacity:0}}
+@media (max-width:760px){.tabs{grid-template-columns:1fr 1fr;gap:34px 0}.kpis{grid-template-columns:1fr}.pins{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<article class="panel">
+  <header class="mast">
+    <div class="x"><button aria-label="Expand">⤢</button><button aria-label="Close">×</button></div>
+    <div class="crumbs">Rhino › Hardware · 35/68</div>
+    <h1>FE2-FE6 on the toolhead<br>(Pico + Octopus EXP2)</h1>
+    <div class="chips"><span class="chip s"><i></i>Planned</span><span class="chip">Mike + Claude</span><span class="chip">Starts Dec 2</span></div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi" style="--c:#3fb6a8"><svg viewBox="0 0 80 80"><circle class="t" cx="40" cy="40" r="34"/><circle class="a" cx="40" cy="40" r="34" style="--p:0"/></svg><div><b>0<small>%</small></b><span>Built</span></div></div>
+    <div class="kpi" style="--c:#8fae6e"><svg viewBox="0 0 80 80"><circle class="t" cx="40" cy="40" r="34"/><circle class="a" cx="40" cy="40" r="34" style="--p:0"/></svg><div><b>0<small>%</small></b><span>Proven</span></div></div>
+    <div class="kpi" style="--c:#e8456b"><svg viewBox="0 0 80 80"><circle class="t" cx="40" cy="40" r="34"/><circle class="a" cx="40" cy="40" r="34" style="--p:50"/></svg><div><b>1<small>/2</small></b><span>Checks ticked</span></div></div>
+  </section>
+
+  <section class="tl">
+    <h2>Timeline</h2>
+    <div class="chev"><div>Idea</div><div>Parts</div><div>Bench</div><div>Machine</div></div>
+    <div class="pins">
+      <div class="pin" style="--c:#e8456b"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M9 18h6M10 21h4"/></svg></div><b>Nov 15</b><span>E1 encoder built</span></div>
+      <div class="pin" style="--c:#f08a24"><div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></div><b>Nov 28</b><span>FE1 regulator fail</span></div>
+      <div class="pin" style="--c:#3fb6a8"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><b>Today</b><span>Nov 29 · waiting</span></div>
+      <div class="pin" style="--c:#4a3326"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-1 4 4 2-4 2 1 4H5"/></svg></div><b>Dec 2</b><span>Planned start</span></div>
+    </div>
+    <div class="quiet">Waiting 1 day on the 3.3 V regulators before FE1 can run.</div>
+  </section>
+
+  <section class="tabs">
+    <div class="fold"><span class="num">1</span><h3>Next steps</h3><p class="sub">What moves it</p>
+      <ul><li class="ok"><i></i><span>Wire Pico to EXP2 with 1 kΩ series on OUT</span><b class="who">Claude</b></li><li><i></i><span>Write FE3/FE4 test macro</span><b class="who">Claude</b></li></ul><button class="add">+ Add step</button></div>
+    <div class="fold"><span class="num">2</span><h3>Waiting on</h3><p class="sub">Parts, answers, people</p>
+      <ul><li><i></i><span>3.3 V regulators (LD1117V33 + caps)</span><b class="who">Mike</b></li><li><i></i><span>FE3/FE4 highest and lowest OUT values</span><b class="who">Mike</b></li></ul><button class="add">+ Add wait</button></div>
+    <div class="fold"><span class="num">3</span><h3>Proof checks</h3><p class="sub">Seen working for real</p>
+      <ul><li><i></i><span>OUT stays 3.3 V under load</span><b class="who">Mike</b></li><li><i></i><span>Tach count matches a hand spin</span><b class="who">Mike</b></li></ul><button class="add">+ Add check</button></div>
+    <div class="fold"><span class="num">4</span><h3>Files</h3><p class="sub">Saved in the project</p>
+      <div class="drop"><b>Drop files here</b>or click to choose</div>
+      <div class="file"><b>PDF</b><span>MT6701 datasheet.pdf<br>1.2 MB</span></div><div class="file"><b>PNG</b><span>breadboard-v2.png<br>340 KB</span></div></div>
+  </section>
+
+  <section class="log">
+    <h2>Session log</h2>
+    <div class="vt">
+      <div class="ev w"><span class="dot">✓</span><em>Worked · Nov 28</em><p>Bench: Pico W powers the encoder from the 3V3 pin.</p></div>
+      <div class="ev f"><span class="dot">✕</span><em>Didn't work · Nov 28</em><p>AMS1117 module read 5.5 V from 12 V. Bad part.</p></div>
+      <div class="ev p"><span class="dot">!</span><em>Pitfall · Nov 28</em><p>Stopped late; results were never written down. Log them before closing.</p></div>
+    </div>
+  </section>
+  <section class="sec"><h2>Notes</h2></section>
+  <div class="noteboard"><div class="note"><em>Nov 29, 2:10 PM</em>Try the LD1117 first, then a buck module if it runs hot.</div><div class="note"><em>Nov 29, 2:14 PM</em>Ask whether the Octopus EXP2 pins tolerate 5 V at all.</div></div>
+</article>
+<script>
+document.querySelectorAll('.fold li').forEach(li=>li.addEventListener('click',()=>li.classList.toggle('ok')));
+</script>
+</body>
+</html>

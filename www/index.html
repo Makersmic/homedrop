@@ -11,6 +11,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>HomeDrop</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="fonts.css">
+<script src="theme-boot.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -27,8 +29,9 @@
     <button class="lbb" id="lbx" aria-label="Close">✕</button>
     <button class="lbb" id="lbp" aria-label="Previous">‹</button>
     <img id="lbi" alt="">
+    <video id="lbv" controls playsinline hidden></video>
     <button class="lbb" id="lbn" aria-label="Next">›</button>
-    <div class="lbc"><span class="grow" id="lbt"></span><a id="lbd" download>Download</a><button id="lbdel">Delete</button></div>
+    <div class="lbc"><span class="grow" id="lbt"></span><select id="lbalb" aria-label="Add to a gallery"></select><button id="lbrm" hidden>Remove from gallery</button><button id="lbbg">Set as background</button><a id="lbd" download>Download</a><button id="lbdel">Delete</button></div>
   </div>
 
   <div id="frame" hidden>
@@ -55,6 +58,12 @@
   </section>
 
   <section id="t-gallery" hidden></section>
+
+  <section id="t-photos" hidden></section>
+
+  <section id="t-theme" hidden></section>
+
+  <section id="t-projects" hidden></section>
 
   <section id="t-calendar" hidden>
     <div class="card">
@@ -99,6 +108,10 @@
   <section id="t-chores" hidden></section>
   <section id="t-recipes" hidden></section>
   <section id="t-notes" hidden></section>
+  <section id="t-family" hidden></section>
+  <section id="t-sitter" hidden></section>
+  <section id="t-wifi" hidden></section>
+  <section id="t-view" hidden></section>
   <section id="t-info" hidden></section>
 </main>
 </div>
@@ -106,6 +119,11 @@
 <script src="qr.js"></script>
 <script src="app.js"></script>
 <script src="features.js"></script>
+<script src="theme.js"></script>
+<script src="sitter-view.js"></script>
+<script src="sitter.js"></script>
+<script src="settings.js"></script>
+<script src="family.js"></script>
 <script src="boot.js"></script>
 </body>
 </html>
