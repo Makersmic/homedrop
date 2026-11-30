@@ -2,6 +2,9 @@
 
 Newest first. The text under a version heading becomes the release notes that Settings > Info shows ("What is new").
 
+## [1.0.1] - 2026-11-29
+Maintenance release that proves Settings > Info > Update now works on a fresh install. No other changes.
+
 ## [1.0.0] - 2026-11-29
 First public release.
 - Home server for a normal computer: shared files and photos, calendar (with phone calendar feeds), shopping, chores, recipes, notes, weather, wall display and photo frame.
