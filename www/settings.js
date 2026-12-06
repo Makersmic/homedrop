@@ -4,7 +4,7 @@
 const SC = window.HDTheme;
 
 /* ---------- View: which tabs are available ---------- */
-const HIDEABLE = ["calendar", "gallery", "weather", "shopping", "chores", "recipes", "notes", "family", "sitter", "projects", "photos", "files", "wifi"];
+const HIDEABLE = ["calendar", "gallery", "weather", "shopping", "chores", "recipes", "notes", "family", "sitter", "games", "projects", "apps", "photos", "files", "wifi"];
 const VIEW = { hidden: [] };
 const viewClean = (v) => ({ hidden: Array.isArray(v && v.hidden) ? v.hidden.filter((t) => HIDEABLE.includes(t)) : [] });
 const tabHidden = (id) => VIEW.hidden.includes(id);
@@ -43,7 +43,7 @@ const scopeSeg = (kind, after) => {
   return el("div", { class: "seg", role: "radiogroup", "aria-label": "Where this applies" }, b("all", "Every screen"), b("device", "This device only"));
 };
 
-const VIEW_ROWS = [["calendar", "Calendar"], ["gallery", "Gallery"], ["weather", "Weather"], ["shopping", "Shopping"], ["chores", "Chores"], ["recipes", "Recipes"], ["notes", "Notes"], ["family", "Family"], ["sitter", "Babysitter"], ["projects", "Projects"]];
+const VIEW_ROWS = [["calendar", "Calendar"], ["gallery", "Gallery"], ["weather", "Weather"], ["shopping", "Shopping"], ["chores", "Chores"], ["recipes", "Recipes"], ["notes", "Notes"], ["family", "Family"], ["sitter", "Babysitter"], ["projects", "Projects"], ["apps", "Apps"]];
 const VIEW_SET = [["photos", "Photos"], ["files", "Files"], ["wifi", "WiFi"]];
 async function renderView() {
   const root = $("#t-view");
@@ -64,7 +64,7 @@ async function renderView() {
       scopeSeg("view", async () => { await viewSync(); renderView(); }),
       el("div", { class: "mute" }, dev ? "This phone or computer has its own list of tabs. Everyone else keeps the household list." : "Everyone, including the TV, sees the same tabs. Choose This device only to change just this screen.")),
     el("div", { class: "card" }, el("strong", {}, "Main tabs"), el("div", { class: "vlist" }, fixed("Today"), ...VIEW_ROWS.map(row), fixed("Settings"))),
-    el("div", { class: "card" }, el("strong", {}, "Inside Settings"), el("div", { class: "vlist" }, fixed("Theme"), fixed("View"), ...VIEW_SET.map(row), fixed("Info"))),
+    el("div", { class: "card" }, el("strong", {}, "Inside Settings"), el("div", { class: "vlist" }, fixed("Theme"), fixed("View"), ...VIEW_SET.map(row), fixed("System"), fixed("Info"))),
     el("div", { class: "row" }, el("button", { class: "l", type: "button", onclick: async () => { await viewSave({ hidden: [] }); VIEW.hidden = []; applyView(); renderView(); } }, "Show every tab")));
 }
 
@@ -181,4 +181,58 @@ async function doUpdate(source, question) {
       if (tries > 40) { clearInterval(UP.pollId); upSay("HomeDrop has not come back yet. Wait a minute and reload the page; if it stays down, see the manual (Going back to an earlier version).", true); }
     }, 1500);
   } catch (e) { UP.file = source === "upload" ? UP.file : null; drawAbout(); upSay(e.message, true); }
+}
+
+/* ---------- System: restart services + drive health ---------- */
+const bytesTxt = (n) => n == null ? "?" : n >= 1e12 ? (n / 1e12).toFixed(2) + " TB" : n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+const upFor = (t) => { if (!t) return ""; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days"; };
+async function sysApi(path, method) {
+  const go = (pin) => fetch("api/system/" + path, { method: method || "POST", headers: { ...H, ...(pin ? { "X-Pin": pin } : {}) } });
+  let r = await go();
+  if (r.status === 401) { const p = askPin(); if (!p) throw new Error("A PIN is needed for this."); r = await go(p); if (r.status === 401) { delete H["X-Pin"]; try { delete localStorage.pin; } catch { /* ignore */ } throw new Error("That PIN is not right."); } }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "That did not work (" + r.status + ").");
+  return j;
+}
+let sysTimer = null;
+async function renderSystem() {
+  const root = $("#t-system");
+  clearInterval(sysTimer); sysTimer = setInterval(() => { if (root.hidden) clearInterval(sysTimer); else drawServices(); }, 15000);
+  root.replaceChildren(el("div", { class: "card" }, el("strong", {}, "Services"), el("div", { id: "sys-svc", class: "mute" }, "Loading…"), el("p", { id: "sys-msg", class: "msg", hidden: "" })),
+    el("div", { class: "card", id: "sys-health" }, el("strong", {}, "Health"), el("div", { class: "mute" }, "Reading the drive…")));
+  drawServices(); drawHealth(false);
+}
+function sysSay(t, bad) { const m = $("#sys-msg"); if (m) { m.textContent = t; m.className = "msg" + (bad ? " bad" : ""); m.hidden = !t; } }
+async function sysRestart(name, label, effect) {
+  if (!confirm("Restart " + label + "?\n\n" + effect)) return;
+  sysSay("Restarting " + label + "…");
+  try { await sysApi("restart?name=" + encodeURIComponent(name)); sysSay(label + " restarted.");
+    if (name === "homedrop") { sysSay("Restarting HomeDrop… this page will reload."); setTimeout(() => location.reload(), 5000); return; } }
+  catch (e) { sysSay(e.message, true); }
+  setTimeout(drawServices, 1200);
+}
+async function drawServices() {
+  const box = $("#sys-svc"); if (!box) return;
+  let s; try { s = await sysApi("status", "GET"); } catch { box.textContent = "Could not read the services. Is the server running?"; return; }
+  const rows = s.services.map((v) => {
+    const ok = v.state === "active", st = ok ? "Running" + (v.since ? " · up " + upFor(v.since) : "") : v.state === "activating" ? "Starting…" : v.state === "unknown" ? "Unknown" : "Stopped (" + v.state + ")";
+    return el("div", { class: "svc" }, el("span", { class: "dot " + (ok ? "ok" : "bad"), "aria-hidden": "true" }),
+      el("div", { class: "grow" }, el("strong", {}, v.label), el("div", { class: "mute" }, v.what), el("div", { class: "mute" }, st + (v.mem ? " · " + bytesTxt(v.mem) + " memory" : ""))),
+      el("button", { class: "l", type: "button", onclick: () => sysRestart(v.unit, v.label, v.effect) }, "Restart"));
+  });
+  box.className = ""; box.replaceChildren(...rows,
+    el("div", { class: "row", style: "margin-top:12px;gap:8px;flex-wrap:wrap" },
+      el("button", { class: "p", type: "button", onclick: () => sysRestart("games", "both game servers", "Ends every running game and clears the lobbies.") }, "Restart both games"),
+      el("button", { class: "l", type: "button", onclick: drawServices }, "Refresh")));
+}
+async function drawHealth(force) {
+  const box = $("#sys-health"); if (!box) return;
+  let h; try { h = await sysApi("health" + (force ? "?force=1" : ""), "GET"); } catch { box.replaceChildren(el("strong", {}, "Health"), el("p", { class: "msg bad" }, "Could not read the drive.")); return; }
+  const bar = (used, total) => { const pct = Math.round(used / total * 100); return el("div", { class: "bar", role: "img", "aria-label": pct + " percent full" }, el("i", { class: pct >= 90 ? "bad" : pct >= 75 ? "warn" : "", style: "width:" + pct + "%" })); };
+  const list = (rows, note) => rows.length ? el("div", { class: "hlist" }, ...rows.map((r) => el("div", { class: "hrow" }, el("span", {}, r.name), el("em", {}, (r.mtime ? ago(r.mtime) + " · " : "") + bytesTxt(r.bytes))))) : el("div", { class: "mute" }, note);
+  box.replaceChildren(el("strong", {}, "Health"),
+    ...h.disks.map((d) => el("div", { class: "disk" }, el("div", { class: "hrow" }, el("span", {}, d.label), el("em", {}, bytesTxt(d.free) + " free of " + bytesTxt(d.total))), bar(d.used, d.total), el("div", { class: "mute" }, bytesTxt(d.used) + " used (" + Math.round(d.used / d.total * 100) + "%)"))),
+    el("strong", { style: "display:block;margin-top:14px" }, "HomeDrop data"), list(h.data, "Nothing stored yet."),
+    el("strong", { style: "display:block;margin-top:14px" }, "Most recently changed project folders"), list(h.recent, "No project folders found."),
+    el("div", { class: "row", style: "margin-top:12px;gap:8px;align-items:center;flex-wrap:wrap" }, el("button", { class: "l", type: "button", onclick: (e) => { e.target.disabled = true; e.target.textContent = "Measuring…"; drawHealth(true); } }, "Re-measure"), el("span", { class: "mute" }, "Measured " + ago(h.at) + ". Folder sizes are cached for five minutes.")));
 }

@@ -63,11 +63,11 @@ async function removeItem(store, id, label, after) {
 /* ---------- tabs ----------
    Main rail: Today, Calendar, Gallery, Weather, Shopping, Chores, Recipes, Notes, Projects, Settings.
    Settings pops out a second rail with Theme, View, WiFi, Photos, Files and Info (on a phone: a strip across the top of the page). */
-const SETTINGS = ["theme", "view", "wifi", "photos", "files", "info"];
-const LABELS = {today: "Today", calendar: "Calendar", gallery: "Gallery", weather: "Weather", shopping: "Shopping", chores: "Chores", recipes: "Recipes", notes: "Notes", family: "Family", sitter: "Babysitter", projects: "Projects", settings: "Settings", theme: "Theme", view: "View", wifi: "WiFi", info: "Info", photos: "Photos", files: "Files"};
-const MAIN = ["today", "calendar", "gallery", "weather", "shopping", "chores", "recipes", "notes", "family", "sitter", "projects", "settings"];
+const SETTINGS = ["theme", "view", "wifi", "photos", "files", "system", "info"];
+const LABELS = {today: "Today", calendar: "Calendar", gallery: "Gallery", weather: "Weather", shopping: "Shopping", chores: "Chores", recipes: "Recipes", notes: "Notes", family: "Family", sitter: "Babysitter", games: "Games", projects: "Projects", apps: "Apps", settings: "Settings", theme: "Theme", view: "View", wifi: "WiFi", info: "Info", system: "System", photos: "Photos", files: "Files"};
+const MAIN = ["today", "calendar", "gallery", "weather", "shopping", "chores", "recipes", "notes", "family", "sitter", "games", "projects", "apps", "settings"];
 const TABS = [...MAIN.filter(t => t !== "settings"), ...SETTINGS].map(t => [t, LABELS[t]]);
-const PHONE_MORE = ["weather", "chores", "recipes", "notes", "family", "sitter", "projects", "settings"];   // the rest sit in the bottom bar
+const PHONE_MORE = ["weather", "chores", "recipes", "notes", "family", "sitter", "games", "projects", "apps", "settings"];   // the rest sit in the bottom bar
 const tabs = $("#tabs");
 let curTab = "today";
 const lastSub = () => { try { return SETTINGS.includes(localStorage.sub) ? localStorage.sub : "theme"; } catch { return "theme"; } };
@@ -84,10 +84,11 @@ function show(id) {
   if (typeof sheet !== "undefined") { sheet.hidden = true; moreBtn.setAttribute("aria-expanded", "false"); }
   try { localStorage.tab = id; if (inSettings) localStorage.sub = id; } catch {}
   stats();
-  ({today: renderToday, wifi: renderInfo, info: renderAbout, view: renderView, files: loadFiles, photos: renderPhotos, gallery: renderMedia, weather: renderWeather, calendar: renderCal, shopping: () => renderList("shopping"), chores: () => renderList("chores"), recipes: renderRecipes, notes: renderNotes, family: renderFamily, sitter: renderSitter, theme: renderTheme, projects: renderProjects})[id]();
+  ({today: renderToday, wifi: renderInfo, info: renderAbout, system: renderSystem, view: renderView, files: loadFiles, photos: renderPhotos, gallery: renderMedia, weather: renderWeather, calendar: renderCal, shopping: () => renderList("shopping"), chores: () => renderList("chores"), recipes: renderRecipes, notes: renderNotes, family: renderFamily, sitter: renderSitter, theme: renderTheme, games: renderGames, projects: renderProjects, apps: renderApps})[id]();
 }
 const ICONS = {
   today: '<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><path d="M13 17h8M17 13v8"/>',
+  system: '<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>',
   wifi: '<path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0"/><path d="M12 19.5v.5"/>',
   view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -100,6 +101,8 @@ const ICONS = {
   recipes: '<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z"/><path d="M8 3c0 2 2 2 2 4M13 3c0 2 2 2 2 4"/>',
   notes: '<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/>',
   projects: '<path d="M4 5h9M7 10h12M10 15h9M4 20h12"/>',
+  apps: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+  games: '<rect x="3" y="8" width="18" height="10" rx="4"/><path d="M8 11v4M6 13h4"/><circle cx="15.5" cy="12" r="1"/><circle cx="17.5" cy="14" r="1"/>',
   theme: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3c0-5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'
   ,sitter: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/>',
   family: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',

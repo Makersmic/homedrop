@@ -9,6 +9,7 @@
 > Check it with `systemctl --user status homedrop`; logs `journalctl --user -u homedrop`.
 > Name: **http://homedrop.local:8080/** works now (announced by `homedrop-mdns.service`). `sudo ./server/setup-network.sh` once (opens the firewall, frees port 80) makes it just **http://homedrop.local/**.
 > **Phone:** narrow screens get a bottom tab bar with a More sheet. **Projects tab:** the Project Map (`gantt/`) shown inside HomeDrop at `/gantt/`, in the same theme; it is served by its own small loopback service (`projectmap.service`) and its changes need the household PIN when one is set.
+> **Apps tab:** small tools inside HomeDrop. The first is the **Hull Designer** (boat hulls: drag chines in four views, patterns, sheets, `.hul` files).
 > **Notes** can be posted on the Today page for 1 day or 1 week; the **Babysitter** page holds instructions, kids' details, numbers, schedule, meal plan and a tick-off checklist (view-only Sitter view, print, and a private **sitter link** that shows only that page).
 > **Settings** (Theme, View, WiFi, Photos, Files, Info) opens a second rail; **Gallery** shows every photo and video; Theme also sets a background picture, how it is shown and panel opacity. Calendar days with events have an orange border.
 > **Theme tab:** the 23 Rhino Studio colour themes, day/night, text colour and typefaces. Apply keeps a theme for everyone, including the TV.

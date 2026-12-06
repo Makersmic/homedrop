@@ -222,6 +222,26 @@ What the link does and does not protect:
 
 Shows the **Project Map**, if you installed it. See [section 8](#8-the-project-map). If the `gantt/` folder is not there, this item simply does not appear.
 
+### Apps
+
+A shelf of small tools that run inside HomeDrop. Pick one to open it; **◀ Apps** brings you back to the shelf. You can hide the tab in Settings > View.
+
+**Hull Designer** is a web version of *Hulls* by Gregg Carlson (Carlson Design), a classic free program for designing hard-chine plywood boats. It opens and saves his `.hul` files, so your library of designs works as it is.
+
+- **Layout:** on a wide screen the drawing fills the window and the controls (Hull, Water and stability, About this design) hover over its right edge; **Controls ▸** folds them away. On a phone they sit below the drawing.
+- **Four linked views** at the top: Section (looking from behind), Profile (side), Plan (from above) and 3D. Drag any square to move that point; the other views follow. In Section view, pick which bulkhead to work on. Scroll (or pinch on a phone) to zoom and drag the background to pan. Arrow keys nudge the selected point (Shift = 1 in, Alt = 1/16 in); in 3D they turn the boat.
+- **Hull card**: number of chines (2 to 10), the station (distance from the stem) of each bulkhead, a lock for fore/aft moves, and **Length overall**, which rescales the whole boat. Show numbers as decimal inches, inches and eighths, or millimetres. You can type `5-4` (5 1/2) or `5-0+` (5 1/16).
+- **Water and stability**: give the total weight and it finds how deep the boat floats, or give a waterline height. Heel and pitch show the righting arm. It assumes the hull weight is spread evenly through its volume, so treat it as a design estimate.
+- **Patterns**: every panel (garboard, strakes, sheer, keel panel, deck, stem, transom, bulkheads and any extra frames you list) flattened to its true shape, with edge lengths. Download them as DXF for a CAD program, or as an offsets list for hand plotting. **Hull in 3D: DXF** exports the lines.
+- **Sheets**: a rough lay-out on 4 × 8 ft sheets (or any size). Pieces longer than a sheet are cut into parts that overlap by 3 in for a scarf joint, and the two sides of a strake are fitted head to tail. It is a box-and-fit layout, so a careful builder can usually do better by hand.
+- **3D lighting**: in the 3D view tick **Lighting** for a light you can aim (direction and height), with brightness, ambient light, shine and a warm tint. A small dial in the corner shows where the light comes from.
+- **Export STEP**: saves the hull as a `.stp` file for CAD programs such as FreeCAD or Fusion: a closed solid of flat panels, in millimetres, stem at the origin with X along the length, Y to starboard and Z up. Designs with a pinched bow or stern can come out as an open surface that needs repair in CAD (you are told when that happens). Not yet opened in a real CAD program: please tell me how it imports.
+- **History**: who made the original program and where it came from.
+- **Data**: a table of every point of the five main bulkheads.
+- **Files**: **Download .hul** saves a file the original program can open. **Open .hul file** reads one or many (pick a whole folder of designs; choose one from the list). **Save to HomeDrop** keeps the design on your server for everyone at home; **Saved designs** lists and reopens them. Your work in progress is also kept in this browser, so closing the tab does not lose it.
+
+Not carried over from the original: nesting by hand, plotter files, the people figures, VRML output, and the sail-rig and ballast fields (they are read and written back unchanged, but cannot be edited yet).
+
 ### Settings
 
 Settings has four pages on its own rail.
@@ -497,7 +517,7 @@ If something is broken, `journalctl --user -u homedrop -n 50` and the browser's 
 
 **Page addresses** (add to the end of the web address)
 
-`#today`, `#calendar`, `#gallery`, `#weather`, `#shopping`, `#chores`, `#recipes`, `#notes`, `#family`, `#sitter`, `#projects`, `#theme`, `#view`, `#wifi`, `#info`, `#photos`, `#files`, `#kiosk` (wall display), `#frame` (photo frame).
+`#today`, `#calendar`, `#gallery`, `#weather`, `#shopping`, `#chores`, `#recipes`, `#notes`, `#family`, `#sitter`, `#projects`, `#apps` (and `#apps/hulls` opens the Hull Designer), `#theme`, `#view`, `#wifi`, `#info`, `#photos`, `#files`, `#kiosk` (wall display), `#frame` (photo frame).
 
 **Folders in the project**
 
@@ -518,3 +538,4 @@ If something is broken, `journalctl --user -u homedrop -n 50` and the browser's 
 - Typefaces are bundled unmodified from [Fontsource](https://fontsource.org/) under the SIL Open Font License 1.1; the licence texts are in `www/fonts/LICENSES.txt`.
 - The colour themes come from Rhino Studio by Makersmic.
 - Weather data comes from [Open-Meteo](https://open-meteo.com/).
+- The Hull Designer app is a new implementation of the ideas and file format of *Hulls* by Gregg Carlson (Carlson Design), whose published `.hul` format description makes this possible. No code from the original is used.

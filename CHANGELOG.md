@@ -2,6 +2,11 @@
 
 Newest first. The text under a version heading becomes the release notes that Settings > Info shows ("What is new").
 
+## Unreleased
+- New **Apps** tab: a shelf of small tools inside HomeDrop (can be hidden in Settings > View).
+- First app: **Hull Designer**, a web version of Gregg Carlson's *Hulls* for hard-chine plywood boats. Four linked views (section, profile, plan, 3D), data table, water and stability, flat patterns and sheet layout, DXF export. Opens and saves the original `.hul` files, and saves designs to HomeDrop.
+- Hull Designer: the drawing fills the screen with the controls hovering over its right edge; adjustable 3D lighting; **Export STEP** (closed solid, millimetres); a History page about the original author. 3D view: the transom is now a solid face, and the water is a sheet with a hole where the hull sits (it never cuts through the boat) with a blue line where it meets the hull.
+
 ## [1.0.2] - 2026-11-29
 - Fix: **Update now** asks GitHub again before installing, instead of trusting an earlier check, and says so when you already have the newest version. (Found while testing an update on a fresh clone.)
 

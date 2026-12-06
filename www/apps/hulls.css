@@ -1,0 +1,115 @@
+/* Hull Designer. Uses HomeDrop's theme variables, so it follows the chosen theme and day/night. */
+.hd-root [hidden]{display:none!important}
+.hd-app .card{margin-bottom:14px}
+.hd-bar .row{gap:8px 10px}
+.hd-title{white-space:nowrap}
+.hd-name{flex:1 1 180px;max-width:320px;font:inherit;font-weight:700;background:var(--paper);color:var(--ink);border:2px solid var(--line);border-radius:0;padding:6px 8px;min-width:0}
+.hd-actions{margin-top:10px}
+button.p.small{padding:7px 12px;font-size:1.05rem}
+.hd-lib ul.list li .grow b{font-weight:700}
+.hd-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+@media (min-width:1000px){.hd-grid{grid-template-columns:minmax(0,1fr) 330px}}
+.hd-stage{min-width:0}
+.hd-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.hd-tab{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:0;background:var(--card);color:var(--ink);border:2px solid var(--line);font:400 1.05rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;width:112px;text-align:center}
+.hd-tab canvas{display:block;width:100%;height:70px;background:var(--paper);border-bottom:2px solid var(--line)}
+.hd-tab span{padding:4px 2px 5px}
+.hd-tab.page{width:auto;justify-content:center}
+.hd-tab.page span{padding:14px 16px}
+.hd-tab[aria-selected=true]{background:var(--ink);color:var(--paper);box-shadow:3px 3px 0 var(--acc)}
+.hd-tab[aria-selected=true] canvas{border-bottom-color:var(--paper)}
+.hd-bhs{margin:0 0 8px;align-items:center}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+canvas.hd-main{display:block;width:100%;height:clamp(300px,58vh,620px);background:var(--card);border:2px solid var(--line);box-shadow:4px 4px 0 var(--shadow);touch-action:none;cursor:crosshair;outline-offset:2px}
+.hd-page{background:var(--card);border:2px solid var(--line);box-shadow:4px 4px 0 var(--shadow);padding:14px;min-height:300px}
+.hd-hint{margin:8px 2px 12px;font-size:.88rem}
+.hd-sel{padding:10px 14px}
+.hd-sel .row{margin-top:8px}
+.hd-cam{margin-top:6px;gap:4px}
+.hd-cam button.l{padding:8px 10px}
+.hd-side{display:flex;flex-direction:column;min-width:0}
+.hd-size{font:400 1.05rem/1.3 var(--disp);letter-spacing:.04em;text-transform:uppercase;margin:6px 0 10px;color:var(--mute)}
+.hd-sub{font:400 1.05rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.hd-f{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 130px}
+.hd-fl{font:400 1.05rem/1.05 var(--disp);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.hd-fi{display:flex;align-items:center;gap:6px}
+.hd-fi input[type=text]{width:100%;min-width:0;font:inherit;text-transform:none;letter-spacing:0}
+.hd-fi input[type=range]{flex:1 1 90px;accent-color:var(--acc);min-width:60px}
+.hd-u{font-size:.85rem;color:var(--mute);min-width:1.6em}
+.hd-stations{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.hd-chk{display:flex;gap:10px;align-items:center;font:inherit!important;text-transform:none!important;letter-spacing:0!important;color:var(--ink)!important}
+.hd-side select{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:0;padding:8px}
+.hd-hydro{margin-top:4px}
+.hd-kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem}
+.hd-kv span{color:var(--mute)}
+.hd-kv b{text-align:right;font-weight:700}
+.hd-kv.bad b{color:var(--bad)}
+.hd-dl,.hd-sheetbar{margin-bottom:12px;align-items:flex-end}
+.hd-sheetbar .hd-f{flex:0 1 110px}
+.hd-pieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.hd-fig{margin:0;border:2px solid var(--line);background:var(--paper);padding:8px}
+.hd-fig.opt{opacity:.75}
+.hd-fig.wide{grid-column:1/-1}
+.hd-fig figcaption{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:.85rem}
+.hd-fig figcaption b{font:400 1.2rem/1.05 var(--disp);letter-spacing:.04em;text-transform:uppercase}
+.hd-fig figcaption span{color:var(--mute)}
+svg.hd-piece,svg.hd-sheet{display:block;width:100%;height:auto;max-height:340px}
+svg.hd-sheet{max-height:none}
+.hd-cut{fill:color-mix(in srgb,var(--sage) 55%,transparent);stroke:var(--ink);vector-effect:non-scaling-stroke;stroke-width:1.5;stroke-linejoin:round}
+.hd-mark{stroke:var(--ink);stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:4 3;opacity:.7}
+.hd-board{fill:var(--card);stroke:var(--line);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.hd-tx{fill:var(--ink);font-family:var(--body);pointer-events:none}
+svg.hd-sheet.over .hd-cut{stroke:var(--bad);fill:color-mix(in srgb,var(--bad) 18%,transparent)}
+.hd-sheets{display:grid;gap:14px}
+.hd-tablewrap{overflow-x:auto}
+.hd-table{border-collapse:collapse;width:100%;font-size:.92rem}
+.hd-table th,.hd-table td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left}
+.hd-table thead th{font:400 1.05rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid var(--line)}
+.hd-table tr.first th,.hd-table tr.first td{border-top:2px solid var(--line)}
+.hd-table input{width:100%;min-width:70px;font:inherit;padding:5px 6px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:0}
+@media (max-width:759px){
+  .hd-tab{width:calc(25% - 6px);min-width:70px}
+  .hd-tab canvas{height:48px}
+  .hd-tab.page{width:auto}
+  canvas.hd-main{height:clamp(260px,52vh,460px)}
+  .hd-title{display:none}
+}
+.hd-side .stack label.hd-chk,.hd-sheetbar label.hd-chk,.hd-cam label.hd-chk{flex-direction:row;align-items:center}
+.hd-chk span{font:400 1rem/1.3 var(--body);text-transform:none;letter-spacing:0}
+.stack .hd-f{flex:0 0 auto}
+.hd-bar .hd-name{flex:1 1 120px}
+@media (max-width:759px){
+  .hd-bar .row{gap:4px 6px}
+  .hd-bar button.l{padding:8px 6px}
+  .hd-actions button.p.small{padding:6px 9px;font-size:1rem}
+}
+
+/* the drawing fills the screen and the controls hover over its right edge (wide screens) */
+.hd-view{position:relative}
+.hd-fold{display:none}
+@media (min-width:1000px){
+  .hd-grid{grid-template-columns:minmax(0,1fr)}
+  .hd-grid:has(> .hd-side){grid-template-columns:minmax(0,1fr) 330px}
+  canvas.hd-main{height:clamp(360px,calc(100dvh - 300px),1500px)}
+  .hd-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding:8px 14px;margin-bottom:10px}
+  .hd-bar .hd-actions{margin-top:0}
+  .hd-view.float .hd-cam{position:absolute;left:10px;bottom:10px;z-index:2;margin:0;padding:4px 8px;background:color-mix(in srgb,var(--card) 90%,transparent);border:2px solid var(--line);backdrop-filter:blur(6px)}
+  .hd-view.float .hd-lightbar{position:absolute;left:10px;bottom:62px;z-index:2;width:min(560px,calc(100% - 370px));margin:0;padding:10px 14px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(6px)}
+  .hd-view.float .hd-fold{display:block;position:absolute;top:10px;right:10px;z-index:3;padding:7px 12px;font:400 1.05rem/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;background:var(--ink);color:var(--paper);border:2px solid var(--line);cursor:pointer}
+  .hd-view.float .hd-side{position:absolute;top:52px;right:10px;bottom:10px;width:330px;z-index:2;overflow-y:auto;padding-right:2px;scrollbar-width:thin}
+  .hd-view.float .hd-side .card{background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(6px);margin-bottom:10px}
+  .hd-view.float.folded .hd-side{display:none}
+}
+.hd-lights{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 18px;align-items:center;margin-top:8px}
+.hd-ls{display:grid;grid-template-columns:5.2rem 1fr 3rem;gap:8px;align-items:center;font:400 1.05rem/1 var(--disp);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.hd-ls input{accent-color:var(--acc);min-width:0}
+.hd-ls b{font:700 .85rem var(--body);color:var(--ink);text-align:right}
+.hd-about{max-width:760px;line-height:1.5}
+.hd-about h2{margin:0 0 8px}
+.hd-about h3{margin:18px 0 4px;font:400 1.4rem/1 var(--disp);letter-spacing:.05em;text-transform:uppercase}
+.hd-about ul{margin:4px 0;padding-left:20px}
+.hd-about li{margin:4px 0}
+.hd-about code{font-size:.9em;background:var(--paper);padding:0 4px;border:1px solid var(--line)}
+.hd-note{margin-top:18px;padding:10px 12px;border:2px solid var(--line);background:var(--paper);font-size:.9rem}
+.hd-lights button.l{padding:4px 8px;min-height:0}
+.hd-view .hd-cam,.hd-view .hd-lightbar{margin-top:8px}

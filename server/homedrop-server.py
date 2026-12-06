@@ -10,7 +10,7 @@ every file under /files is served as a download in a sandbox.
 import argparse, hmac, http.client, json, mimetypes, os, secrets, shutil, subprocess, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import updater, circle
+import updater, circle, sysctl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WWW = os.path.join(ROOT, "www")
@@ -86,6 +86,8 @@ class H(BaseHTTPRequestHandler):
             return self.circle_local()
         if p.startswith("/api/update/") or p == "/api/pin":
             return self.update_route(p, u.query)
+        if p.startswith("/api/system/"):
+            return self.system_route(p[len("/api/system/"):], u.query)
         if p == "/api/sitterlink":
             return self.sitterlink()
         if p.startswith("/s/"):
@@ -375,6 +377,27 @@ class H(BaseHTTPRequestHandler):
             return self.json_reply(400, {"error": str(e)})
         except (ValueError, OSError) as e:
             return self.json_reply(400, {"error": "Could not do that: " + str(e)[:120]})
+        return self.json_reply(404, {"error": "unknown"})
+
+    # ---- Settings > System: service restarts and drive health ----
+    def system_route(self, a, query):
+        if not self.headers.get("X-Requested-With"):
+            return self.json_reply(400, {"error": "X-Requested-With required"})
+        q = urllib.parse.parse_qs(query)
+        if a == "status" and self.command == "GET":
+            return self.json_reply(200, {"services": sysctl.service_status(), "groups": list(sysctl.GROUPS)})
+        if a == "health" and self.command == "GET":
+            return self.json_reply(200, sysctl.health(DATA, force=q.get("force") == ["1"]))
+        if a == "restart" and self.command == "POST":
+            if not self.pin_ok():
+                return self.json_reply(401, {"error": "pin required"})
+            try:
+                done = sysctl.restart((q.get("name") or [""])[0])
+            except KeyError:
+                return self.json_reply(404, {"error": "unknown service"})
+            except Exception as e:
+                return self.json_reply(500, {"error": str(e)})
+            return self.json_reply(200, {"restarted": done})
         return self.json_reply(404, {"error": "unknown"})
 
     # ---- Project Map: forwarded to gantt/serve.py (loopback only). Changes need the household PIN when one is set ----

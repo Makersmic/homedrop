@@ -1,0 +1,12 @@
+/* Apps tab: the shelf. The apps' own styles load with them (apps/*.css). */
+main>section#t-apps{max-width:none}
+.app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.app-card{display:flex;flex-direction:column;text-align:left;padding:0;font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);box-shadow:4px 4px 0 var(--shadow);cursor:pointer}
+.app-card:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--shadow)}
+.app-card .cover{background:var(--teal);color:var(--on-teal);border-bottom:2px solid var(--line);padding:16px 40px;display:flex;justify-content:center}
+.app-card .cover svg{width:100%;max-height:120px}
+.app-card .meta{padding:12px 14px 14px}
+.app-card .tg{font:400 .95rem/1 var(--disp);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.app-card h3{margin:4px 0 6px;font:400 1.9rem/1 var(--disp);letter-spacing:.03em;text-transform:uppercase}
+.app-card p{margin:0 0 6px;font-size:.92rem}
+.app-card p.cr{color:var(--mute);font-size:.8rem}

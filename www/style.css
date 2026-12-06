@@ -400,3 +400,9 @@ code{font:.85em ui-monospace,monospace;background:var(--paper);padding:1px 5px;b
 .perm{flex-basis:100%;margin:2px 0 0 22px}.perm summary{display:inline-block;min-height:0;padding:2px 0;font-size:.9rem;cursor:pointer}
 .famsend{margin-top:12px}
 .famhomes li{flex-wrap:wrap}
+
+.svc{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1.5px solid var(--line)}.svc:last-of-type{border-bottom:0}.svc .grow{min-width:0}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);flex:none;background:#999}.dot.ok{background:#2e9d55}.dot.bad{background:#c0392b}
+.disk{margin-top:12px}.hrow{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed var(--line)}.hrow em{font-style:normal;opacity:.8;white-space:nowrap}
+.bar{height:18px;border:2px solid var(--line);background:var(--card);margin:6px 0}.bar i{display:block;height:100%;background:#2e9d55}.bar i.warn{background:#d98e1f}.bar i.bad{background:#c0392b}
+.svc>button{margin-left:auto;flex:none}.hlist{display:block}.hrow span{overflow:hidden;text-overflow:ellipsis;min-width:0}
