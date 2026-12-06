@@ -2,7 +2,9 @@
 
 Newest first. The text under a version heading becomes the release notes that Settings > Info shows ("What is new").
 
-## Unreleased
+## [1.1.0] - 2026-12-06
+- New **Games** tab: a shelf of the family's games with their covers.
+- New **System** page in Settings: restart HomeDrop's services and check the drive's health.
 - New **Apps** tab: a shelf of small tools inside HomeDrop (can be hidden in Settings > View).
 - First app: **Hull Designer**, a web version of Gregg Carlson's *Hulls* for hard-chine plywood boats. Four linked views (section, profile, plan, 3D), data table, water and stability, flat patterns and sheet layout, DXF export. Opens and saves the original `.hul` files, and saves designs to HomeDrop.
 - Hull Designer: the drawing fills the screen with the controls hovering over its right edge; adjustable 3D lighting; **Export STEP** (closed solid, millimetres); a History page about the original author. **Weights on board**: drag an outboard, inboard engine, fuel tank, battery, person, cooler or other weight onto the plan, profile, section or 3D view (or add it and pick a place from a list), and the boat settles with the heel, trim, draft and freeboard those weights give, or tells you it capsizes (a see-through ghost of the part follows the pointer while you place it, and the boat holds still until you let go). **Scale model mode** for RC boats: millimetres and grams (any mix of in/cm/mm and lb/oz/kg/g), real-size radio-control parts (LiPo and NiMH packs, ESCs, brushed and brushless motors, servos, receiver, ballast), a 1:N ratio with the full-size equivalent and hull speed, a hull-weight estimate by skin material, scale-correct weight and ballast, and one-step Shrink/Enlarge. 3D view: the transom is now a solid face, and the water is a sheet with a hole where the hull sits (it never cuts through the boat) with a blue line where it meets the hull.
