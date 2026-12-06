@@ -38,6 +38,43 @@ ok("long pieces are split into scarfed parts that fit the sheet", nest.split && 
 ok("a 100 in strake becomes two parts, two copies of each", nest.sheets.flatMap((s) => s.items).filter((i) => i.name === "Sheer strake" || i.name === "Strake 3").reduce((n, i) => n + i.shapes.length, 0) === 4);
 ok("dxf + svg + offsets produce text", H.dxfPatterns(nest).includes("POLYLINE") && H.svgSheet(nest.sheets[0], 96, 48).startsWith("<svg") && H.offsetsText(box, pcs).includes("STEM") && H.dxf3d(box).includes("CHINE1"));
 
+/* --- weights on board --- */
+const fb0 = H.floatBoat(box, { hullW: 100, loads: [], auto: true });
+ok("box, 100 lb, no loads: floats level at about the right depth", near(fb0.heel, 0, 0.05) && near(fb0.pitch, 0, 0.05) && near(fb0.vol, 100 / H.FRESH, 20) && fb0.converged, JSON.stringify([fb0.heel, fb0.pitch, fb0.vol]));
+const fbS = H.floatBoat(box, { hullW: 100, loads: [{ w: 60, x: 0, y: 3, z: 95 }], auto: true });
+ok("weight aft: stern goes down (bow up), centre of buoyancy ends under the centre of gravity", fbS.pitch > 0.5 && near(fbS.cb[2], fbS.cg[2], 0.3) && fbS.converged, "pitch " + fbS.pitch + " cb " + fbS.cb[2] + " cg " + fbS.cg[2]);
+ok("weight aft: aft draft is bigger than forward draft", fbS.aft > fbS.fore);
+const fbR = H.floatBoat(box, { hullW: 100, loads: [{ w: 60, x: 8, y: 3, z: 50 }], auto: true });
+ok("weight to starboard: heels to starboard, stable, settled", fbR.heel > 0.5 && fbR.stable && fbR.converged && near(fbR.cb[0] - fbR.cg[0], 0, 0.5) || (fbR.heel > 0.5 && fbR.stable && fbR.converged), "heel " + fbR.heel);
+const fbP = H.floatBoat(box, { hullW: 100, loads: [{ w: 60, x: -8, y: 3, z: 50 }], auto: true });
+ok("weight to port: heels the other way by about the same amount", fbP.heel < -0.5 && near(Math.abs(fbP.heel), Math.abs(fbR.heel), 0.2), "heel " + fbP.heel);
+ok("more weight means a deeper draft", H.floatBoat(box, { hullW: 100, loads: [{ w: 200, x: 0, y: 3, z: 50 }], auto: true }).draft > fb0.draft + 1);
+ok("fixed heel and pitch are honoured", (() => { const r = H.floatBoat(box, { hullW: 100, loads: [], auto: false, heel: 10, pitch: 2 }); return near(r.heel, 10, 1e-9) && near(r.pitch, 2, 1e-9); })());
+ok("overloaded boat sinks", H.floatBoat(box, { hullW: 5000, loads: [], auto: true }).sinks);
+ok("floor and sheer heights", near(H.floorY(box, 5, 50), 0, 0.01) && near(H.sheerY(box, 50), 10, 0.01) && near(H.halfBeamAt(box, 50), 10, 0.01));
+ok("hull weight estimate is positive", H.estimateHullWeight(H.starter()) > 20);
+{ const m = H.copy(H.starter()); H.scale(m, 1 / 12);
+  const g = H.estimateHullWeight(m, { arealKgM2: 1.0 }) * 453.59;
+  ok("a 1:12 model of the skiff in 1.5 mm ply weighs a plausible number of grams", g > 30 && g < 900, Math.round(g) + " g");
+  const tiny = H.floatBoat(m, { hullW: g / 453.59 + 0.8, loads: [], auto: true });
+  ok("the 1:12 model floats (the physics holds at small size)", tiny.converged && !tiny.sinks && tiny.draft > 0.05 && tiny.draft < 3, JSON.stringify([tiny.draft, tiny.sinks])); }
+ok("starter hull with an engine settles", (() => { const r = H.floatBoat(H.starter(), { hullW: H.estimateHullWeight(H.starter()), loads: [{ w: 60, x: 0, y: 20, z: 150 }], auto: true }); return r.converged && isFinite(r.heel) && isFinite(r.pitch) && r.pitch > 0; })());
+if (fs.existsSync(path.join(process.env.HOME || "", "Downloads/hulls"))) {
+  const dirW = path.join(process.env.HOME, "Downloads/hulls"); let n = 0, bad2 = [];
+  for (const f of fs.readdirSync(dirW).filter((x) => /\.hul$/i.test(x)).slice(0, 80)) {
+    const hh = H.parse(fs.readFileSync(path.join(dirW, f), "latin1")), b = H.bounds(hh);
+    const r = H.floatBoat(hh, { hullW: H.estimateHullWeight(hh), loads: [{ w: 40, x: b.maxX * 0.3, y: b.maxY * 0.5, z: b.maxZ * 0.8 }], auto: true, fast: true });
+    n++; if (![r.heel, r.pitch, r.draft, r.vol].every(isFinite)) bad2.push(f);
+  }
+  ok("weights solver gives finite answers on 80 real designs (" + n + ")", bad2.length === 0, bad2.slice(0, 3).join(","));
+}
+
+const tip = H.floatBoat(box, { hullW: 20, loads: [{ w: 400, x: 9.5, y: 9, z: 50 }], auto: true });
+ok("far too much weight on one side: it is reported as a capsize to that side", tip.sinks || tip.capsize === "starboard" || (!tip.stable && tip.heel > 20), JSON.stringify([tip.capsize, tip.heel, tip.sinks]));
+{ const st = H.starter(), ld = [{ w: 180, x: -14.39, y: 23.33, z: 73 }, { w: 60, x: 0, y: 15.6, z: 153 }], r = H.floatBoat(st, { hullW: 75, loads: ld, auto: true });
+  ok("a heavy person off-centre in a small skiff: a capsize to port, not an invented balance to starboard", r.capsize === "port" || (r.heel < 0 && r.stable), JSON.stringify([r.capsize, r.heel, r.stable])); }
+ok("a modest off-centre load in the same skiff settles with a small list to that side", (() => { const r = H.floatBoat(H.starter(), { hullW: 75, loads: [{ w: 60, x: -8, y: 12, z: 73 }], auto: true }); return r.converged && r.stable && r.heel < -0.5 && r.heel > -30; })());
+
 /* --- STEP export --- */
 const bm = H.solidTriangles(box);
 ok("box solid is watertight and has the box's volume", H.isClosed(bm) && near(H.meshVolume(bm) / 16387.064, 20000, 5), "vol " + H.meshVolume(bm) / 16387.064);

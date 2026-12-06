@@ -287,6 +287,122 @@
     return { wl, vol: w.vol, weight: W, cb: w.cb, cg, hullVol: whole.vol, lwl: w.lwl, bwl: w.bwl, draft, cbk, gz, sinks: wl >= bd.maxY, dens };
   }
 
+
+  /* ---------- weights on board: where the boat settles ---------- */
+  /* height of the inside of the bottom at sideways position x and station z */
+  function floorY(h, x, z) {
+    const bd = bounds(h); z = clamp(z, bd.minZ, bd.maxZ);
+    const r = sideSection(h, z); if (!r.length) return bd.minY;
+    const ax = Math.abs(x);
+    if (ax <= r[0][0]) return r[0][1];
+    for (let i = 0; i + 1 < r.length; i++) {
+      const a = r[i], b = r[i + 1];
+      if (ax >= Math.min(a[0], b[0]) && ax <= Math.max(a[0], b[0]) && Math.abs(b[0] - a[0]) > 1e-9) return a[1] + (b[1] - a[1]) * (ax - a[0]) / (b[0] - a[0]);
+    }
+    return r[r.length - 1][1];
+  }
+  const sheerY = (h, z) => { const bd = bounds(h), p = chinePoint(h, h.n - 1, clamp(z, bd.minZ, bd.maxZ)); return p ? p[1] : bd.maxY; };
+  /* half beam at station z (the widest chine) */
+  const halfBeamAt = (h, z) => { const bd = bounds(h), r = sideSection(h, clamp(z, bd.minZ, bd.maxZ)); return r.length ? Math.max(...r.map((p) => p[0])) : 0; };
+  /* A rough weight for the empty hull, in pounds, from the panel area. Full size: 3/8 in marine ply with framing and epoxy.
+     For a model pass o.arealKgM2 (skin weight per square metre, e.g. 1.0 for 1.5 mm ply); a 1.35 allowance covers frames and finish.
+     Areas are taken to be in inches. */
+  function estimateHullWeight(h, o) {
+    let a = 0; patterns(h).forEach((p) => { if (!p.optional && p.kind !== "frame" && p.kind !== "end") a += area(p.poly) * (p.qty || 1); });
+    if (o && o.arealKgM2 > 0) { const lb = a * 0.00064516 * o.arealKgM2 * 1.35 * 2.20462; return Math.max(0.001, Number(lb.toPrecision(2))); }
+    return Math.max(5, Math.round(a / 144 * 0.75 * 1.45 / 5) * 5);
+  }
+  /* How the boat floats with its own weight (hullW, centre of gravity at the middle of the hull volume) plus loads
+     [{w, x, y, z}] (pounds; hull coordinates, x negative = port).
+       opts.auto       find the heel and pitch the boat settles at (default); otherwise use opts.heel / opts.pitch
+       opts.fast       fewer slices, for dragging
+     The boat settles where the centre of buoyancy sits straight under the centre of gravity. */
+  function floatBoat(h, opts) {
+    opts = opts || {};
+    const dens = opts.salt ? SALT : FRESH, fast = !!opts.fast, sl = slices(h, fast ? 32 : 60), NB = fast ? 22 : 34;
+    const bd = bounds(h), whole = wet(h, sl, 0, 0, bd.maxY + 1e6), zm = (bd.minZ + bd.maxZ) / 2;
+    const loads = (opts.loads || []).filter((l) => l && l.w > 0), hullW = Math.max(0, num(opts.hullW));
+    let W = hullW, mx = hullW * whole.cb[0], my = hullW * whole.cb[1], mz = hullW * whole.cb[2];
+    loads.forEach((l) => { W += l.w; mx += l.w * l.x; my += l.w * l.y; mz += l.w * l.z; });
+    const cg = W > 0 ? [mx / W, my / W, mz / W] : whole.cb.slice(), want = W / dens;
+    const R = { weight: W, cg, hullVol: whole.vol, dens, hullW, loadW: W - hullW, converged: true, stable: true, sinks: false, heel: 0, pitch: 0 };
+    if (!(want > 0)) return Object.assign(R, { wl: bd.minY, vol: 0, cb: [0, 0, 0], lwl: 0, bwl: 0, draft: 0, cbk: 0, gz: 0, fore: 0, aft: 0, free: { min: 99, at: "", transom: 99 }, d: 0, a: 0, b: 1, c: 0 });
+    if (want >= whole.vol * 0.999) return Object.assign(R, { sinks: true, wl: bd.maxY + 1e3, vol: whole.vol, cb: whole.cb, lwl: whole.lwl, bwl: whole.bwl, draft: bd.maxY - bd.minY, cbk: 0, gz: 0, fore: 0, aft: 0, free: { min: -1, at: "everywhere", transom: -1 }, d: 0, a: 0, b: 1, c: 0 });
+    const D = Math.PI / 180;
+    const frame = (th, ph) => {
+      const a = -Math.sin(th * D), b = Math.cos(th * D) * Math.cos(ph * D), c = -Math.cos(th * D) * Math.sin(ph * D);
+      const e1 = [Math.cos(th * D), Math.sin(th * D) * Math.cos(ph * D), -Math.sin(th * D) * Math.sin(ph * D)], n = [a, b, c];
+      const e2 = [e1[1] * n[2] - e1[2] * n[1], e1[2] * n[0] - e1[0] * n[2], e1[0] * n[1] - e1[1] * n[0]];   // e1 x n: along the boat, aft
+      return { a, b, c, e1, e2 };
+    };
+    const solveD = (th, ph) => {
+      const f = frame(th, ph); let lo = 1e9, hi = -1e9;
+      h.virt.forEach((s) => s.forEach((p) => { for (const x of [p[0], -p[0]]) { const v = f.a * x + f.b * p[1] + f.c * p[2]; lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+      lo -= 1; hi += 1;
+      for (let i = 0; i < NB; i++) { const m = (lo + hi) / 2; if (wet(h, sl, th, ph, m).vol < want) lo = m; else hi = m; }
+      const d = (lo + hi) / 2; return { f, d, w: wet(h, sl, th, ph, d) };
+    };
+    const err = (th, ph) => {
+      const s = solveD(th, ph), df = [s.w.cb[0] - cg[0], s.w.cb[1] - cg[1], s.w.cb[2] - cg[2]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      return { f1: dot(df, s.f.e1), f2: dot(df, s.f.e2), s };
+    };
+    let th = num(opts.heel), ph = num(opts.pitch), sol, capsize = null;
+    if (opts.auto === false) sol = err(th, ph);
+    else {
+      const tol = Math.max(1e-4 * bd.loa, 1e-5), dh = 0.3;
+      const settle = (t0, p0) => {                                          // quick: Newton on heel and trim together
+        let t = t0, p = p0, r = err(t, p), J = null;
+        for (let it = 0; it < 26; it++) {
+          if (Math.abs(r.f1) < tol && Math.abs(r.f2) < tol) return { t, p, r, ok: true, J };
+          const r1 = err(t + dh, p), r2 = err(t, p + dh);
+          J = [[(r1.f1 - r.f1) / dh, (r2.f1 - r.f1) / dh], [(r1.f2 - r.f2) / dh, (r2.f2 - r.f2) / dh]];
+          const det = J[0][0] * J[1][1] - J[0][1] * J[1][0]; if (Math.abs(det) < 1e-12) break;
+          let dt = (-r.f1 * J[1][1] + r.f2 * J[0][1]) / det, dp = (-J[0][0] * r.f2 + J[1][0] * r.f1) / det;
+          const m = Math.max(Math.abs(dt), Math.abs(dp)); if (m > 6) { dt *= 6 / m; dp *= 6 / m; }
+          t = clamp(t + dt, -80, 80); p = clamp(p + dp, -35, 35); r = err(t, p);
+        }
+        return { t, p, r, ok: false, J };
+      };
+      const sane = (s) => s.ok && s.J && s.J[0][0] > 0 && Math.abs(s.t) < 55 && s.r.s.w.vol > 0;
+      let best = settle(0, 0);
+      const swamped = (s) => { const f = s.r.s.f, d = s.r.s.d; for (let b = 0; b < 13; b++) for (const sg of [1, -1]) { const p = h.virt[b][h.n - 1]; if (p[1] < (d - f.a * sg * p[0] - f.c * p[2]) / f.b) return true; } return false; };
+      if (!sane(best) || swamped(best)) {
+        /* slow but sure: tip the boat through a range of heel angles, letting the trim settle at each, and look for where it balances */
+        const trimAt = (t) => { let p = 0, r = err(t, p); for (let i = 0; i < 10 && Math.abs(r.f2) > tol; i++) { const r2 = err(t, p + dh), sl = (r2.f2 - r.f2) / dh; if (Math.abs(sl) < 1e-9) break; p = clamp(p - r.f2 / sl, -35, 35); r = err(t, p); } return { p, r }; };
+        const steps = []; for (let t = -75; t <= 75; t += 5) steps.push(Object.assign({ t }, trimAt(t)));
+        let root = null;
+        for (let i = 0; i + 1 < steps.length; i++) {
+          const A = steps[i], B = steps[i + 1];
+          if (A.r.f1 < 0 && B.r.f1 >= 0 && A.r.s.w.vol > 0 && B.r.s.w.vol > 0) {      // crossing upward: a stable balance point
+            let lo = A, hi = B;
+            for (let k = 0; k < 14; k++) { const m = trimAt((lo.t + hi.t) / 2); m.t = (lo.t + hi.t) / 2; if (m.r.f1 < 0) lo = m; else hi = m; }
+            const cand = hi; if (!root || Math.abs(cand.t) < Math.abs(root.t)) root = cand;
+          }
+        }
+        if (root && !swamped({ r: root.r })) best = { t: root.t, p: root.p, r: root.r, ok: true, J: [[1]] };
+        else if (root) best = { t: root.t, p: root.p, r: root.r, ok: true, J: [[1]], swamp: true };
+        else {                                                               // nowhere to balance: it goes over
+          const dir = steps.length && steps[Math.floor(steps.length / 2)].r.f1 > 0 ? -1 : 1, t = dir * 60, tr = trimAt(t);
+          best = { t, p: tr.p, r: tr.r, ok: false, J: [[-1]] }; capsize = dir > 0 ? "starboard" : "port";
+        }
+      }
+      th = best.t; ph = best.p; sol = best.r;
+      R.converged = best.ok; R.stable = !!(best.J ? best.J[0][0] > 0 : true);
+    }
+    R.capsize = capsize;
+    const f = sol.s.f, d = sol.s.d, w = sol.s.w, wlAt = (x, z) => (d - f.a * x - f.c * z) / f.b;
+    const sheer = (b, x) => h.virt[b][h.n - 1][1] - wlAt(x, h.virt[b][h.n - 1][2]);
+    let fmin = 1e9, at = "";
+    for (let b = 0; b < 13; b++) for (const sgn of [1, -1]) { const x = sgn * h.virt[b][h.n - 1][0], v = sheer(b, x); if (v < fmin) { fmin = v; at = b === 0 ? "the bow" : b === 12 ? "the transom" : (sgn > 0 ? "the starboard side" : "the port side") + " at station " + Math.round(h.virt[b][h.n - 1][2]); } }
+    const tf = Math.min(sheer(12, h.virt[12][h.n - 1][0]), sheer(12, -h.virt[12][h.n - 1][0]));
+    const draft = Math.max(0, wlAt(0, zm) - bd.minY), cbk = w.lwl * w.bwl * draft > 0 ? w.vol / (w.lwl * w.bwl * draft) : 0;
+    return Object.assign(R, {
+      heel: th, pitch: ph, wl: wlAt(0, zm), vol: w.vol, cb: w.cb, lwl: w.lwl, bwl: w.bwl, draft, cbk, gz: sol.f1,
+      fore: Math.max(0, wlAt(0, h.virt[0][0][2]) - h.virt[0][0][1]), aft: Math.max(0, wlAt(0, h.virt[12][0][2]) - h.virt[12][0][1]),
+      free: { min: fmin, at, transom: tf }, d, a: f.a, b: f.b, c: f.c, sinks: fmin < 0 && false,
+    });
+  }
+
   /* ---------- patterns: flatten every panel ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
   /* put a new point `p` on the plane, knowing its distance da from placed point A and db from B, on the side away from `away` */
@@ -718,7 +834,7 @@
   const api = {
     MINN, MAXN, blank, starter, parse, serialize, fair, bounds, stations, meanZ, scale, rescaleLOA,
     moveNode, setStation, setChines, parseDim, toEighths, sectionPoly, sideSection, chinePoint, hydro,
-    patterns, solidTriangles, meshVolume, isClosed, stepFile, nest, itemName, itemShapes, svgSheet, dxfPatterns, dxf3d, offsetsText, area, copy, clamp, FRESH, SALT,
+    patterns, floorY, sheerY, halfBeamAt, estimateHullWeight, floatBoat, solidTriangles, meshVolume, isClosed, stepFile, nest, itemName, itemShapes, svgSheet, dxfPatterns, dxf3d, offsetsText, area, copy, clamp, FRESH, SALT,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HullCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

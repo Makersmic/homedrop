@@ -15,6 +15,63 @@
     about: "Who made the original program, and where this version came from.",
     data: "Every point of the five main bulkheads. Type a number, or inches and eighths like 5-4 (5 1/2) or 5-0+ (5 1/16).",
   };
+  /* Things you can put on board. boxes: c = [along the boat (z), across (x), up (y)] offset from the object's reference point,
+     s = [length, width, height] in inches. mount: "floor" sits on the bottom (lift = seat or stand height), "transom" hangs on the stern. */
+  const LOAD_TYPES = {
+    outboard: { label: "Outboard", name: "Outboard engine", w: 60, color: "#e8531f", mount: "transom", lift: 0, place: "transom",
+      boxes: [{ c: [0, 0, 0], s: [16, 13, 20] }, { c: [2, 0, -22], s: [7, 6, 24] }, { c: [7, 0, -34], s: [9, 2, 9] }],
+      icon: '<rect x="9" y="2" width="13" height="9"/><rect x="13" y="11" width="5" height="9"/><path d="M16 20h6M5 4v6M5 7h4"/>' },
+    inboard: { label: "Inboard", name: "Inboard engine", w: 280, color: "#b03a2e", mount: "floor", lift: 4, place: "aft",
+      boxes: [{ c: [0, 0, 0], s: [34, 22, 24] }, { c: [22, 0, -4], s: [10, 14, 14] }],
+      icon: '<rect x="3" y="6" width="18" height="11"/><rect x="21" y="9" width="6" height="6"/><path d="M27 12h4M7 6V3h10v3"/>' },
+    tank: { label: "Fuel tank", name: "Fuel tank", w: 60, color: "#3d9a50", mount: "floor", lift: 1, place: "fwd",
+      boxes: [{ c: [0, 0, 0], s: [26, 13, 13] }], icon: '<rect x="3" y="7" width="24" height="12" rx="4"/><path d="M20 7V4h4v3M8 12h8"/>' },
+    battery: { label: "Battery", name: "Battery", w: 45, color: "#8e44ad", mount: "floor", lift: 1, place: "aft",
+      boxes: [{ c: [0, 0, 0], s: [11, 7, 9] }], icon: '<rect x="4" y="8" width="22" height="12"/><path d="M9 8V5h4v3M19 8V5h4v3M8 14h6M20 12v4M18 14h4"/>' },
+    person: { label: "Person", name: "Person", w: 180, color: "#d79b00", mount: "floor", lift: 8, place: "centre",
+      boxes: [{ c: [0, 0, 0], s: [12, 16, 26] }, { c: [0, 0, 18], s: [9, 9, 9] }], icon: '<circle cx="16" cy="6" r="3.5"/><path d="M9 21c0-6 3-9 7-9s7 3 7 9z"/>' },
+    cooler: { label: "Cooler / gear", name: "Cooler / gear", w: 40, color: "#168f7a", mount: "floor", lift: 1, place: "fwd",
+      boxes: [{ c: [0, 0, 0], s: [24, 14, 14] }], icon: '<rect x="4" y="9" width="24" height="11"/><path d="M4 13h24M12 9V6h8v3"/>' },
+    custom: { label: "Other weight", name: "Weight", w: 25, color: "#6c7a89", mount: "floor", lift: 0, place: "centre",
+      boxes: [{ c: [0, 0, 0], s: [12, 12, 8] }], icon: '<path d="M9 8h14l4 12H5z"/><circle cx="16" cy="5" r="2"/>' },
+  };
+  /* Parts for radio-controlled and scale models. Sizes and masses are real (millimetres, grams), so they do not shrink with the hull. */
+  const MM = (v) => v / 25.4, GR = (g) => g / 453.59237;
+  const IC = {
+    bat: '<rect x="4" y="8" width="22" height="12"/><path d="M9 8V5h4v3M19 8V5h4v3M8 14h6M20 12v4M18 14h4"/>',
+    esc: '<rect x="5" y="7" width="20" height="12"/><path d="M10 7v12M15 7v12M20 7v12M25 11h4M25 15h4M5 13H2"/>',
+    motor: '<rect x="4" y="6" width="17" height="13" rx="3"/><path d="M21 12h8M9 6V3M16 6V3"/>',
+    servo: '<rect x="4" y="8" width="17" height="12"/><circle cx="25" cy="10" r="3"/><path d="M21 10h1M8 8V5"/>',
+    rx: '<rect x="4" y="10" width="20" height="10"/><path d="M10 10V3M16 10V5M8 15h8"/>',
+  };
+  const SCALE_PART = (label, name, g, size, color, icon, group, extra) => Object.assign({
+    label, name, w: GR(g), color, mount: "floor", lift: MM(2), place: "centre", abs: true, scale: true, group, icon,
+    boxes: [{ c: [0, 0, 0], s: size.map(MM) }],
+  }, extra || {});
+  const motorBoxes = (len, dia) => [{ c: [0, 0, 0], s: [MM(len), MM(dia), MM(dia)] }, { c: [MM(len / 2 + 9), 0, 0], s: [MM(18), MM(5), MM(5)] }];
+  Object.assign(LOAD_TYPES, {
+    lipo2s: SCALE_PART("LiPo 2S", "LiPo 2S 2200 mAh", 115, [105, 34, 16], "#8e44ad", IC.bat, "Power"),
+    lipo3s: SCALE_PART("LiPo 3S", "LiPo 3S 3000 mAh", 250, [115, 35, 25], "#7d3c98", IC.bat, "Power"),
+    lipo4s: SCALE_PART("LiPo 4S", "LiPo 4S 5000 mAh", 520, [140, 48, 34], "#6c3483", IC.bat, "Power"),
+    nimh: SCALE_PART("NiMH pack", "NiMH 7.2 V 3000 mAh", 290, [135, 48, 24], "#a569bd", IC.bat, "Power"),
+    esc30: SCALE_PART("ESC 30 A", "ESC 30 A", 35, [45, 25, 12], "#c0392b", IC.esc, "Power"),
+    esc60: SCALE_PART("ESC 60 A", "Marine ESC 60 A", 85, [65, 35, 25], "#cb4335", IC.esc, "Power"),
+    esc120: SCALE_PART("ESC 120 A", "Marine ESC 120 A", 165, [90, 45, 30], "#b03a2e", IC.esc, "Power"),
+    motor540: SCALE_PART("Motor 540", "Brushed motor 540", 180, [50, 36, 36], "#34495e", IC.motor, "Power", { place: "aft", boxes: motorBoxes(50, 36) }),
+    motor3660: SCALE_PART("Motor 3660", "Brushless motor 3660", 270, [60, 36, 36], "#2c3e50", IC.motor, "Power", { place: "aft", boxes: motorBoxes(60, 36) }),
+    motor4274: SCALE_PART("Motor 4274", "Brushless motor 4274", 520, [74, 42, 42], "#1b2631", IC.motor, "Power", { place: "aft", boxes: motorBoxes(74, 42) }),
+    servo: SCALE_PART("Servo", "Servo (standard)", 55, [40, 20, 37], "#16a085", IC.servo, "Radio", { place: "aft" }),
+    microservo: SCALE_PART("Micro servo", "Micro servo", 9, [23, 12, 24], "#1abc9c", IC.servo, "Radio", { place: "aft" }),
+    rx: SCALE_PART("Receiver", "Receiver", 15, [45, 25, 14], "#2980b9", IC.rx, "Radio"),
+    ballast: SCALE_PART("Lead ballast", "Lead ballast", 200, [50, 25, 14], "#6c7a89", '<path d="M9 8h14l4 12H5z"/><circle cx="16" cy="5" r="2"/>', "Other", { lift: MM(1) }),
+    crew: SCALE_PART("Crew figure", "Crew figure", 45, [25, 25, 60], "#d79b00", '<circle cx="16" cy="6" r="3.5"/><path d="M9 21c0-6 3-9 7-9s7 3 7 9z"/>', "Other"),
+    outboardS: SCALE_PART("Outboard", "Scale outboard", 150, [40, 30, 55], "#e8531f", '<rect x="9" y="2" width="13" height="9"/><rect x="13" y="11" width="5" height="9"/><path d="M16 20h6M5 4v6M5 7h4"/>', "Other", {
+      mount: "transom", lift: 0, place: "transom", toff: MM(26), tdrop: MM(14),
+      boxes: [{ c: [0, 0, 0], s: [MM(40), MM(30), MM(55)] }, { c: [MM(6), 0, -MM(55)], s: [MM(14), MM(12), MM(60)] }, { c: [MM(16), 0, -MM(88)], s: [MM(16), MM(3), MM(26)] }] }),
+    partS: SCALE_PART("Other part", "Other part", 50, [30, 30, 20], "#7f8c8d", '<path d="M9 8h14l4 12H5z"/>', "Other"),
+  });
+  const MATS = [["ply15", "Plywood 1.5 mm", 1.0], ["ply3", "Plywood 3 mm", 2.0], ["balsa3", "Balsa 3 mm", 0.5], ["glass", "Glass cloth and epoxy", 1.5], ["print", "3D print 1.2 mm", 1.3], ["abs", "Plasticard / ABS 1 mm", 1.1]];
+  const PLACES = [["centre", "Centre of the boat"], ["bow", "Bow"], ["fwd", "Forward"], ["aft", "Aft"], ["stern", "Stern (inside)"], ["transom", "On the transom"], ["port", "Port side"], ["stbd", "Starboard side"], ["cline", "On the centreline"]];
   const SIDE = ["Stem", "Bulkhead 2", "Bulkhead 3", "Bulkhead 4", "Transom"];
   const CSSV = ["--ink", "--card", "--paper", "--line", "--acc", "--teal", "--mustard", "--sage", "--mute"];
 
@@ -23,9 +80,9 @@
     const S = {
       h: HC.starter(), name: "Skiff", saveId: null, view: "section", bh: 2, sel: null, units: "dec",
       vp: { section: { z: 1, pu: 0, pv: 0 }, profile: { z: 1, pu: 0, pv: 0 }, plan: { z: 1, pu: 0, pv: 0 } },
-      cam: { yaw: 58, pitch: 22, z: 1 }, shaded: true, spin: false, fold: false,
+      cam: { yaw: 58, pitch: 22, z: 1 }, shaded: true, spin: false, fold: false, scale: { on: false, ratio: 12, mat: "ply15", proto: 0 }, wunit: "lb", pref: { full: { units: "dec", wunit: "lb" }, scale: { units: "mm", wunit: "g" } }, loads: [], selLoad: null, dragging: false, ang: { heel: 0, pitch: 0 },
       light: { on: false, az: -40, el: 45, bright: 90, amb: 30, shine: 35, warm: true },
-      water: { show: true, mode: "load", load: 400, wl: 3, heel: 0, pitch: 0, salt: false },
+      water: { show: true, mode: "load", load: 120, wl: 3, heel: 0, pitch: 0, salt: false, auto: false },
       sheet: { len: 96, wid: 48, deck: false },
       hist: [], pos: -1, opened: [], lib: null, showLib: false, raf: 0,
     };
@@ -33,37 +90,218 @@
     const q = {};          // element handles
 
     /* ---------- number display ---------- */
-    const fd = (v) => S.units === "eighths" ? HC.toEighths(v) : S.units === "mm" ? String(Math.round(v * 25.4 * 10) / 10) : String(Math.round(v * 100) / 100);
-    const pd = (t) => { if (S.units === "mm") { const v = parseFloat(t); return isFinite(v) ? v / 25.4 : NaN; } return HC.parseDim(t); };
-    const unitName = () => S.units === "mm" ? "mm" : "in";
-    const wt = (lb) => S.units === "mm" ? (lb * 0.45359).toFixed(1) + " kg" : lb.toFixed(1) + " lb";
-    const vol = (cuIn) => S.units === "mm" ? (cuIn * 0.016387).toFixed(1) + " L" : Math.round(cuIn).toLocaleString() + " in³";
+    const DIMF = { mm: 25.4, cm: 2.54, dec: 1, eighths: 1 };               // display units per inch
+    const WTF = { lb: 1, oz: 16, kg: 0.45359237, g: 453.59237 };            // per pound
+    const metric = () => S.units === "mm" || S.units === "cm";
+    const fd = (v) => S.units === "eighths" ? HC.toEighths(v) : S.units === "mm" ? String(Math.round(v * 25.4 * 10) / 10) : S.units === "cm" ? String(Math.round(v * 2.54 * 100) / 100) : String(Math.round(v * 100) / 100);
+    const pd = (t) => { if (S.units === "mm" || S.units === "cm") { const v = parseFloat(t); return isFinite(v) ? v / DIMF[S.units] : NaN; } return HC.parseDim(t); };
+    const unitName = () => S.units === "mm" ? "mm" : S.units === "cm" ? "cm" : "in";
+    const wLabel = () => S.wunit;
+    const wt = (lb) => {
+      const v = lb * WTF[S.wunit];
+      if (S.wunit === "g") return v >= 1000 ? (v / 1000).toFixed(2) + " kg" : (v < 10 ? v.toFixed(1) : Math.round(v)) + " g";
+      if (S.wunit === "oz") return (v < 10 ? v.toFixed(2) : v.toFixed(1)) + " oz";
+      if (S.wunit === "kg") return (v < 10 ? v.toFixed(2) : v.toFixed(1)) + " kg";
+      return v.toFixed(1) + " lb";
+    };
+    const vol = (cuIn) => { if (metric()) { const ml = cuIn * 16.387064; return ml < 1500 ? Math.round(ml) + " mL" : (ml / 1000).toFixed(1) + " L"; } return Math.round(cuIn).toLocaleString() + " in³"; };
+    const momentTxt = (lb, gzIn) => Math.round(lb * WTF[S.wunit] * gzIn * DIMF[S.units]).toLocaleString() + " " + S.wunit + "·" + unitName();
+    const savePrefs = () => { try { localStorage.setItem("hd.hull.prefs", JSON.stringify({ units: S.units, wunit: S.wunit, pref: S.pref })); } catch { /* private mode */ } };
 
     /* ---------- history + draft ---------- */
-    const snap = () => JSON.stringify({ h: S.h, name: S.name });
+    const snap = () => JSON.stringify({ h: S.h, name: S.name, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale });
     function commit() {
       const s = snap();
       if (S.hist[S.pos] === s) return;
       S.hist = S.hist.slice(0, S.pos + 1); S.hist.push(s); if (S.hist.length > 80) S.hist.shift(); S.pos = S.hist.length - 1;
-      try { localStorage.setItem("hd.hull.draft", JSON.stringify({ name: S.name, id: S.saveId, text: HC.serialize(S.h) })); } catch { /* private mode */ }
+      try { localStorage.setItem("hd.hull.draft", JSON.stringify({ name: S.name, id: S.saveId, text: HC.serialize(S.h), loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale })); } catch { /* private mode */ }
       syncUndo();
+    }
+    /* switch between full-size and scale-model settings (units and the parts shelf follow) */
+    function setScaleState(sc) {
+      const on = !!sc.on;
+      if (on !== S.scale.on) { S.pref[S.scale.on ? "scale" : "full"] = { units: S.units, wunit: S.wunit }; const p = S.pref[on ? "scale" : "full"]; S.units = p.units; S.wunit = p.wunit; }
+      S.scale = Object.assign({ on: false, ratio: 12, mat: "ply15", proto: 0 }, S.scale, sc);
     }
     function restore(i) {
       if (i < 0 || i >= S.hist.length) return;
-      S.pos = i; const o = JSON.parse(S.hist[i]); S.h = o.h; S.name = o.name; S.sel = null;
+      S.pos = i; const o = JSON.parse(S.hist[i]); S.h = o.h; S.name = o.name; S.sel = null; S.loads = o.loads || []; S.water.load = o.hullW != null ? o.hullW : S.water.load; S.water.auto = !!o.auto; S.selLoad = null; if (o.scale) setScaleState(o.scale); renderPalette(); renderLoads();
       q.name.value = S.name; syncPanel(); redraw(); syncUndo();
     }
     const syncUndo = () => { if (q.undo) { q.undo.disabled = S.pos <= 0; q.redo.disabled = S.pos >= S.hist.length - 1; } };
 
     /* ---------- loading a design into the editor ---------- */
-    function setHull(h, name, id) {
+    function setHull(h, name, id, extra) {
       S.h = h; S.name = name || "Untitled hull"; S.saveId = id || null; S.sel = null;
       S.bh = Math.min(S.bh, 4);
       for (const k of ["section", "profile", "plan"]) S.vp[k] = { z: 1, pu: 0, pv: 0 };
-      S.water.load = Math.max(1, Math.round(defaultLoad(h)));
+      extra = extra || {}; S.loads = Array.isArray(extra.loads) ? extra.loads : []; S.selLoad = null;
+      if (extra.scale) setScaleState(extra.scale);
+      S.water.load = extra.hullW != null ? extra.hullW : estimateHull(h); S.water.auto = extra.auto != null ? !!extra.auto : S.loads.length > 0;
+      renderPalette(); renderLoads();
       q.name.value = S.name; S.hist = []; S.pos = -1; commit(); syncPanel(); redraw();
     }
-    const defaultLoad = (h) => { const b = HC.bounds(h); return b.loa * b.beam * b.depth * HC.FRESH * 0.07; };   // a light load to start with
+
+    const matKg = () => (MATS.find((m) => m[0] === S.scale.mat) || MATS[0])[2];
+    const estimateHull = (h) => HC.estimateHullWeight(h, S.scale.on ? { arealKgM2: matKg() } : null);
+
+    /* ---------- weights on board ---------- */
+    const kScale = () => { const L = HC.bounds(S.h).loa; return L >= 60 && L <= 600 ? 1 : L / 150; };   // object sizes follow the boat's scale
+    const loadById = (id) => S.loads.find((l) => l.id === id);
+    const kf = (l) => (LOAD_TYPES[l.type].abs ? 1 : kScale());                // real parts keep their real size
+    const boxesOf = (l) => { const k = kf(l); return LOAD_TYPES[l.type].boxes.map((b) => ({ c: b.c.map((v) => v * k), s: b.s.map((v) => v * k) })); };
+    const lowestOff = (l) => Math.min(...boxesOf(l).map((b) => b.c[2] - b.s[2] / 2));
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const toffOf = (l) => { const T = LOAD_TYPES[l.type]; return T.toff != null ? T.toff : 7 * kf(l); };
+    const transomZ = () => S.h.virt[12][S.h.n - 1][2];
+    function autoY(l) {                                                    // how high it sits: on the bottom, on a seat, or on the transom
+      const T = LOAD_TYPES[l.type], k = kf(l);
+      if (T.mount === "transom") return HC.sheerY(S.h, HC.bounds(S.h).maxZ) - (T.tdrop != null ? T.tdrop : 6 * k);
+      return HC.floorY(S.h, l.x, l.z) + T.lift * k - lowestOff(l);
+    }
+    function clampLoad(l) {                                                // keep a weight inside the boat (an outboard stays on the transom)
+      const b = HC.bounds(S.h), T = LOAD_TYPES[l.type];
+      if (T.mount === "transom") { l.z = transomZ() + toffOf(l); const hb = HC.halfBeamAt(S.h, b.maxZ) * 0.9; l.x = HC.clamp(l.x, -hb, hb); }
+      else { const m = 0.04 * b.loa; l.z = HC.clamp(l.z, b.minZ + m, b.maxZ - m); const hb = HC.halfBeamAt(S.h, l.z) * 0.92; l.x = HC.clamp(l.x, -hb, hb); }
+      l.z = r2(l.z); l.x = r2(l.x);
+    }
+    function placeLoad(l, kind) {
+      const b = HC.bounds(S.h), frac = { centre: 0.5, bow: 0.12, fwd: 0.3, aft: 0.7, stern: 0.88 };
+      if (kind in frac) { l.z = b.minZ + frac[kind] * b.loa; l.x = 0; }
+      else if (kind === "transom") { l.z = transomZ() + toffOf(l); l.x = 0; }
+      else if (kind === "port") l.x = -0.6 * HC.halfBeamAt(S.h, l.z);
+      else if (kind === "stbd") l.x = 0.6 * HC.halfBeamAt(S.h, l.z);
+      else if (kind === "cline") l.x = 0;
+      clampLoad(l);
+      if (l.ymode !== "manual") l.y = r2(autoY(l));
+    }
+    function makeLoad(type) {
+      const T = LOAD_TYPES[type], l = { id: uid(), type, name: T.name, w: T.w, x: 0, y: 0, z: 0, ymode: "auto" };
+      placeLoad(l, T.place); return l;
+    }
+    function palButton(k, T) {
+      const ic = el("span", { class: "hd-ic", style: "color:" + T.color }); ic.innerHTML = '<svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' + T.icon + "</svg>";
+      const b = el("button", { type: "button", class: "hd-pb", title: T.name + " (" + wt(T.w) + "). Drag onto the drawing, or tap to add it", "data-t": k }, ic, el("span", {}, T.label));
+      b.addEventListener("pointerdown", (e) => startPaletteDrag(k, e));
+      b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addLoad(makeLoad(k)); } });
+      return b;
+    }
+    function renderPalette() {                                              // full-size things, or radio-control parts in scale mode
+      if (!q.pal) return;
+      const groups = [];
+      Object.entries(LOAD_TYPES).filter(([, T]) => !!T.scale === S.scale.on).forEach(([k, T]) => {
+        const g = T.group || ""; let G = groups.find((x) => x.g === g); if (!G) { G = { g, items: [] }; groups.push(G); } G.items.push([k, T]);
+      });
+      q.pal.replaceChildren(...groups.flatMap((G) => [...(G.g ? [el("div", { class: "hd-pgroup" }, G.g)] : []), el("div", { class: "hd-pal" }, ...G.items.map(([k, T]) => palButton(k, T)))]));
+    }
+    function addLoad(l) {
+      clampLoad(l);
+      if (l.ymode !== "manual") l.y = r2(autoY(l));
+      S.loads.push(l); S.selLoad = l.id; commit(); renderLoads(); redraw();
+      toast("Added " + l.name + " (" + wt(l.w) + ")", "Undo", () => restore(S.pos - 1));
+    }
+    function removeLoad(id) {
+      const l = loadById(id); if (!l) return;
+      S.loads = S.loads.filter((x) => x.id !== id); if (S.selLoad === id) S.selLoad = null;
+      commit(); renderLoads(); redraw(); toast("Removed " + l.name, "Undo", () => restore(S.pos - 1));
+    }
+    function selectLoad(id) { S.selLoad = id; S.sel = null; q.loadList.querySelectorAll(".hd-load").forEach((d) => d.classList.toggle("sel", d.dataset.id === id)); redraw(); }
+    const wIn = (v) => { const x = v * WTF[S.wunit]; return String(x < 10 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10); };
+    const wOut = (t) => { const v = parseFloat(t); return isFinite(v) && v >= 0 ? v / WTF[S.wunit] : NaN; };
+    function loadRow(l) {
+      const T = LOAD_TYPES[l.type], ins = {};
+      const mk = (key, label, onSet, extra) => { const i = numField("l-" + l.id + "-" + key, label, onSet, extra); ins[key] = i; return i; };
+      const ic = el("span", { class: "hd-ic", style: "color:" + T.color }); ic.innerHTML = '<svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' + T.icon + "</svg>";
+      const name = el("input", { type: "text", class: "hd-lname", maxlength: "30", "aria-label": "Name" }); name.value = l.name; ins.name = name;
+      name.onchange = () => { l.name = name.value.trim() || T.name; commit(); redraw(); };
+      const where = el("select", { "aria-label": "Place it", onchange: () => { placeLoad(l, where.value); where.value = ""; commit(); syncLoadFields(); redraw(); } },
+        el("option", { value: "" }, "Place at…"), ...PLACES.map(([v, t]) => el("option", { value: v }, t)));
+      const auto = el("input", { type: "checkbox", id: "hd-l-" + l.id + "-auto", ...(l.ymode !== "manual" ? { checked: "" } : {}) });
+      auto.onchange = () => { l.ymode = auto.checked ? "auto" : "manual"; if (auto.checked) l.y = r2(autoY(l)); commit(); syncLoadFields(); redraw(); }; ins.auto = auto;
+      const pos = (key, label, k) => field(label, mk(key, label, (i) => { const v = pd(i.value); if (isFinite(v)) { l[k] = v; if (k === "y") { l.ymode = "manual"; } else { clampLoad(l); if (l.ymode !== "manual") l.y = r2(autoY(l)); } commit(); } syncLoadFields(); redraw(); }), "in");
+      const row = el("div", { class: "hd-load" + (l.id === S.selLoad ? " sel" : ""), "data-id": l.id, onclick: () => { if (S.selLoad !== l.id) selectLoad(l.id); } },
+        el("div", { class: "row hd-lhead" }, ic, name, el("button", { type: "button", class: "l", "aria-label": "Remove " + l.name, onclick: (e) => { e.stopPropagation(); removeLoad(l.id); } }, "✕")),
+        el("div", { class: "row" }, field("Weight", mk("w", "Weight", (i) => { const v = wOut(i.value); if (isFinite(v)) { l.w = v; commit(); } syncLoadFields(); redraw(); }), wLabel()), where),
+        el("details", { class: "mgr" }, el("summary", {}, "Exact position"),
+          el("div", { class: "row" }, pos("z", "Along (from stem)", "z"), pos("x", "Across (+ starboard)", "x"), pos("y", "Height", "y")),
+          el("label", { class: "hd-chk" }, auto, el("span", {}, "Height follows the hull (sits on the bottom or seat)"))));
+      (q.lin = q.lin || new Map()).set(l.id, ins);
+      return row;
+    }
+    function renderLoads() {
+      if (!q.loadList) return;
+      q.lin = new Map(); q.unitName = q.unitName.filter((e) => !e.dataset.ld); const n0 = q.unitName.length;
+      q.loadList.replaceChildren(...S.loads.map(loadRow));
+      q.unitName.slice(n0).forEach((e) => { e.dataset.ld = "1"; });
+      q.loadEmpty.hidden = S.loads.length > 0;
+      syncLoadFields();
+    }
+    function syncLoadFields() {
+      if (!q.lin) return;
+      S.loads.forEach((l) => {
+        const ins = q.lin.get(l.id); if (!ins) return;
+        const set = (k, v) => { if (document.activeElement !== ins[k]) ins[k].value = v; };
+        set("w", wIn(l.w)); set("z", fd(l.z)); set("x", fd(l.x)); set("y", fd(l.y)); ins.auto.checked = l.ymode !== "manual";
+      });
+      const sum = S.loads.reduce((t, l) => t + l.w, 0);
+      if (q.loadTotal) q.loadTotal.textContent = S.loads.length ? S.loads.length + " on board: " + wt(sum) + "  ·  hull " + wt(S.water.load) + "  ·  total " + wt(sum + S.water.load) : "";
+    }
+    /* drag a weight out of the palette and drop it on the drawing (or tap it to add it in its usual place) */
+    function startPaletteDrag(type, e) {
+      if (e.button) return;
+      e.preventDefault();
+      const start = [e.clientX, e.clientY], T = LOAD_TYPES[type]; let ghost = null, moved = false;
+      const over = (ev) => document.elementFromPoint(ev.clientX, ev.clientY) === q.main;
+      const mv = (ev) => {
+        if (!moved && Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) < 6) return;
+        moved = true;
+        if (!ghost) { ghost = el("div", { class: "hd-ghost" }); ghost.innerHTML = '<svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="color:' + T.color + '">' + T.icon + "</svg><span>" + T.label + "</span>"; document.body.append(ghost); }
+        ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
+        const on = over(ev);
+        q.main.classList.toggle("drop", on); ghost.style.display = on ? "none" : "";        // over the drawing the model itself is the ghost
+        S.dragging = true; S.ghost = on ? dropPos(type, ev.clientX, ev.clientY) : null; redraw();
+      };
+      const done = (ev, ok) => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel);
+        if (ghost) ghost.remove(); q.main.classList.remove("drop");
+        S.ghost = null; S.dragging = false; redraw();
+        if (!ok) return;
+        if (!moved) { addLoad(makeLoad(type)); return; }
+        if (over(ev)) dropOnCanvas(type, ev.clientX, ev.clientY);
+      };
+      const up = (ev) => done(ev, true), cancel = (ev) => done(ev, false);
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel);
+    }
+    /* where a weight dragged from the shelf would land if dropped at this screen position */
+    function dropPos(type, cx, cy) {
+      const r = q.main.getBoundingClientRect(), p = [cx - r.left, cy - r.top], l = makeLoad(type), b = HC.bounds(S.h);
+      if (S.view === "plan") { const f = q.main._f; l.z = f.U(p[0]); l.x = f.V(p[1]); }
+      else if (S.view === "profile") { l.z = q.main._f.U(p[0]); l.x = 0; }
+      else if (S.view === "section") { l.x = q.main._f.U(p[0]); l.z = HC.meanZ(S.h, S.bh); }
+      else if (S.view === "3d") {
+        const pr = proj(r.width, r.height), tmp = { type, x: 0, z: (b.minZ + b.maxZ) / 2 }, hit = pr.unproject(p[0], p[1], autoY(tmp));
+        if (hit) { l.x = hit[0]; l.z = hit[1]; }
+      }
+      clampLoad(l); if (l.ymode !== "manual") l.y = r2(autoY(l));
+      return l;
+    }
+    const dropOnCanvas = (type, cx, cy) => addLoad(dropPos(type, cx, cy));
+    function dragLoad(d, p, cv) {
+      const l = loadById(d.id); if (!l) return;
+      const b = HC.bounds(S.h);
+      if (d.kind === "load3") {
+        const pr = proj(cv.clientWidth, cv.clientHeight), hit = pr.unproject(p[0], p[1], l.y);
+        if (!hit) return; l.x = hit[0] + d.off[0]; l.z = hit[1] + d.off[1];
+      } else {
+        const f = cv._f, u = f.U(p[0]), v = f.V(p[1]);
+        if (S.view === "plan") { l.z = u + d.off[0]; l.x = v + d.off[1]; } else { l.z = u + d.off[0]; l.y = v + d.off[1]; l.ymode = "manual"; }
+      }
+      clampLoad(l);
+      if (l.ymode !== "manual") l.y = r2(autoY(l)); else l.y = r2(l.y);
+      redraw();
+    }
+    const loadHit2 = (cv, p) => { const hs = cv._lhits || []; for (let i = hs.length - 1; i >= 0; i--) { const t = hs[i]; if (p[0] >= t.x0 && p[0] <= t.x1 && p[1] >= t.y0 && p[1] <= t.y1) return t.id; } return null; };
+    const loadHit3 = (cv, p) => { let best = null, ba = 1e18; (cv._lhits || []).forEach((t) => { if (p[0] >= t.x0 - 4 && p[0] <= t.x1 + 4 && p[1] >= t.y0 - 4 && p[1] <= t.y1 + 4) { const a = (t.x1 - t.x0) * (t.y1 - t.y0); if (a < ba) { ba = a; best = t.id; } } }); return best; };
 
     /* ---------- palette + canvas sizing ---------- */
     function palette() {
@@ -101,7 +339,7 @@
     const poly = (ctx, pts, close) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); if (close) ctx.closePath(); ctx.stroke(); };
     const waterLine = (view, z0) => {      // the water surface as a line in the flat views
       const w = S.hy; if (!w || !S.water.show) return null;
-      const th = S.water.heel * Math.PI / 180, ph = S.water.pitch * Math.PI / 180;
+      const th = S.ang.heel * Math.PI / 180, ph = S.ang.pitch * Math.PI / 180;
       const a = -Math.sin(th), b = Math.cos(th) * Math.cos(ph), c = -Math.cos(th) * Math.sin(ph), d = b * w.wl + c * (HC.bounds(S.h).minZ + HC.bounds(S.h).maxZ) / 2;
       return { a, b, c, d };
     };
@@ -152,6 +390,41 @@
         else if (view === "section") { const zz = HC.meanZ(h, S.bh), m = Math.max(HC.bounds(h).maxX, 1) * 1.3, yy = (x) => (wl.d - wl.c * zz - wl.a * x) / wl.b; poly(ctx, [[f.X(-m), f.Y(yy(-m))], [f.X(m), f.Y(yy(m))]]); }
         ctx.setLineDash([]);
       }
+      // weights on board, and where the boat's buoyancy and gravity act
+      if (view === "plan" || view === "profile" || view === "section") {
+        const lh = []; cv._lhits = lh;
+        (S.ghost && !small ? S.loads.concat([S.ghost]) : S.loads).forEach((l) => {
+          const gh = l === S.ghost, T = LOAD_TYPES[l.type]; let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9;
+          boxesOf(l).forEach((bx) => {
+            let u0, u1, v0, v1;
+            if (view === "plan") { u0 = l.z + bx.c[0] - bx.s[0] / 2; u1 = l.z + bx.c[0] + bx.s[0] / 2; v0 = l.x + bx.c[1] - bx.s[1] / 2; v1 = l.x + bx.c[1] + bx.s[1] / 2; }
+            else if (view === "profile") { u0 = l.z + bx.c[0] - bx.s[0] / 2; u1 = l.z + bx.c[0] + bx.s[0] / 2; v0 = l.y + bx.c[2] - bx.s[2] / 2; v1 = l.y + bx.c[2] + bx.s[2] / 2; }
+            else { u0 = l.x + bx.c[1] - bx.s[1] / 2; u1 = l.x + bx.c[1] + bx.s[1] / 2; v0 = l.y + bx.c[2] - bx.s[2] / 2; v1 = l.y + bx.c[2] + bx.s[2] / 2; }
+            const a = f.X(u0), b2 = f.X(u1), c2 = f.Y(v1), d2 = f.Y(v0);
+            ctx.fillStyle = T.color; ctx.globalAlpha = gh ? 0.5 : view === "section" ? 0.4 : 0.88; ctx.fillRect(a, c2, b2 - a, d2 - c2);
+            ctx.globalAlpha = 1; ctx.strokeStyle = gh ? P["--acc"] : P["--ink"]; ctx.lineWidth = gh ? 2 : 1; ctx.setLineDash(gh ? [5, 3] : []); ctx.strokeRect(a, c2, b2 - a, d2 - c2); ctx.setLineDash([]);
+            X0 = Math.min(X0, a); X1 = Math.max(X1, b2); Y0 = Math.min(Y0, c2); Y1 = Math.max(Y1, d2);
+          });
+          const on = l.id === S.selLoad;
+          if (!small) {
+            if (on) { ctx.strokeStyle = P["--acc"]; ctx.lineWidth = 3; ctx.setLineDash([6, 3]); ctx.strokeRect(X0 - 4, Y0 - 4, X1 - X0 + 8, Y1 - Y0 + 8); ctx.setLineDash([]); }
+            ctx.font = "700 12px " + getComputedStyle(root).fontFamily; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = P["--card"]; ctx.fillStyle = P["--ink"];
+            const tx = (X0 + X1) / 2, ty = Y0 - 6; ctx.strokeText(wt(l.w), tx, ty); ctx.fillText(wt(l.w), tx, ty);
+          }
+          if (!gh) lh.push({ id: l.id, x0: X0, y0: Y0, x1: X1, y1: Y1 });
+        });
+        const w = S.hy;
+        if (!small && w && S.water.show && w.cb) {
+          const mark = (u, v, label, col) => {
+            const x = f.X(u), y = f.Y(v);
+            ctx.strokeStyle = col; ctx.fillStyle = P["--card"]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x + 12, y); ctx.moveTo(x, y - 12); ctx.lineTo(x, y + 12); ctx.stroke();
+            ctx.fillStyle = col; ctx.font = "700 12px " + getComputedStyle(root).fontFamily; ctx.textAlign = "left"; ctx.fillText(label, x + 10, y - 9);
+          };
+          const at = (p) => (view === "plan" ? [p[2], p[0]] : view === "profile" ? [p[2], p[1]] : [p[0], p[1]]);
+          mark(...at(w.cb), "B", "#1f7bff"); if (w.cg) mark(...at(w.cg), "G", P["--acc"]);
+        }
+      }
       // nodes
       if (!small) {
         for (let b = 0; b < 5; b++) for (let c = 0; c < h.n; c++) {
@@ -170,17 +443,35 @@
 
     /* ---------- 3D ---------- */
     function proj(W, H) {
-      const b = HC.bounds(S.h), cx = (b.maxX + b.minX) / 2 * 0, cy = (b.maxY + b.minY) / 2, cz = (b.minZ + b.maxZ) / 2;
+      const b = HC.bounds(S.h), cx = 0, cy = (b.maxY + b.minY) / 2, cz = (b.minZ + b.maxZ) / 2;
       const ya = S.cam.yaw * Math.PI / 180, pa = S.cam.pitch * Math.PI / 180, cyw = Math.cos(ya), syw = Math.sin(ya), cp = Math.cos(pa), sp = Math.sin(pa);
+      /* the boat's own attitude: tip the model by its heel and trim so the water is level on the screen */
+      let E1 = [1, 0, 0], N = [0, 1, 0], E2 = [0, 0, 1];
+      if (S.water.show && (S.ang.heel || S.ang.pitch)) {
+        const D = Math.PI / 180, th = S.ang.heel * D, ph = S.ang.pitch * D;
+        N = [-Math.sin(th), Math.cos(th) * Math.cos(ph), -Math.cos(th) * Math.sin(ph)];
+        E1 = [Math.cos(th), Math.sin(th) * Math.cos(ph), -Math.sin(th) * Math.sin(ph)];
+        E2 = [E1[1] * N[2] - E1[2] * N[1], E1[2] * N[0] - E1[0] * N[2], E1[0] * N[1] - E1[1] * N[0]];
+      }
       const rot = (p) => {
-        const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz;
+        const qx = p[0] - cx, qy = p[1] - cy, qz = p[2] - cz;
+        const x = qx * E1[0] + qy * E1[1] + qz * E1[2], y = qx * N[0] + qy * N[1] + qz * N[2], z = qx * E2[0] + qy * E2[1] + qz * E2[2];
         const x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw;
         return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
       };
-      // fit using the extreme corners
       let m = 1e-6; const r = Math.hypot(b.maxX, (b.maxY - b.minY) / 2, (b.maxZ - b.minZ) / 2);
       const s = Math.min(W * 0.44, H * 0.62) / Math.max(r, m) * S.cam.z;
-      return { rot, s, X: (v) => W / 2 + v[0] * s, Y: (v) => H / 2 - v[1] * s };
+      /* the point on the plane y = Y (in the boat's own frame) that a screen position shows; null when edge-on */
+      const c0 = rot([cx, cy, cz]), M = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => { const v = rot([cx + e[0], cy + e[1], cz + e[2]]); return [v[0] - c0[0], v[1] - c0[1], v[2] - c0[2]]; });
+      const unproject = (px, py, Y) => {
+        const v = [(px - W / 2) / s, (H / 2 - py) / s];
+        const A = M[0][1] * v[0] + M[1][1] * v[1], den = M[2][1];
+        if (Math.abs(den) < 0.05) return null;
+        const t = (Y - cy - A) / den, w = [v[0], v[1], t];
+        const out = [0, 1, 2].map((k) => M[0][k] * w[0] + M[1][k] * w[1] + M[2][k] * w[2]);   // M is a rotation: its transpose undoes it
+        return [out[0] + cx, out[2] + cz];
+      };
+      return { rot, s, unproject, X: (v) => W / 2 + v[0] * s, Y: (v) => H / 2 - v[1] * s };
     }
     const lightVec = () => { const a = S.light.az * Math.PI / 180, e = S.light.el * Math.PI / 180; return [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)]; };
     function draw3D(cv, small) {
@@ -190,7 +481,7 @@
       const mir = (p) => [-p[0], p[1], p[2]];
       const bd = HC.bounds(h), w = S.hy, showWater = !small && w && S.water.show;
       // the water surface:  a*x + b*y + c*z = d
-      const th = S.water.heel * Math.PI / 180, ph = S.water.pitch * Math.PI / 180;
+      const th = S.ang.heel * Math.PI / 180, ph = S.ang.pitch * Math.PI / 180;
       const wa = -Math.sin(th), wb = Math.cos(th) * Math.cos(ph), wc = -Math.cos(th) * Math.sin(ph), wd = w ? wb * w.wl + wc * (bd.minZ + bd.maxZ) / 2 : 0;
       const side = (p) => wa * p[0] + wb * p[1] + wc * p[2] - wd;          // below the water when negative
       const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
@@ -204,28 +495,34 @@
         return out;
       };
       const layers = [[], []];                                              // 0: under the water, 1: above it
-      const base = rgb(P["--teal"]), alt = rgb(P["--sage"]);
+      const base = rgb(P["--teal"]), alt = rgb(P["--sage"]), UNDER = [140, 200, 255];   // the part under the water is light blue
       /* one flat face, shaded, split at the waterline so the water never cuts through it */
-      const face = (pts, col) => {
+      const ghostItems = [];
+      const face = (pts, col, keep, ghost) => {
         const R = pts.map((p) => pr.rot(p)); let nx = 0, ny = 0, nz = 0;
         for (let i = 0; i < R.length; i++) { const p = R[i], q = R[(i + 1) % R.length]; nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]); }
         const nl = Math.hypot(nx, ny, nz); if (nl < 1e-9) return;
-        let out, nn = [nx / nl, ny / nl, nz / nl];
+        let nn = [nx / nl, ny / nl, nz / nl];
+        let shade;                                                          // colour -> lit colour for this face
         if (S.light.on) {
           if (nn[2] < 0) nn = nn.map((v) => -v);                            // use the face that looks at us
           const L = lightVec(), dif = Math.max(0, nn[0] * L[0] + nn[1] * L[1] + nn[2] * L[2]);
           const hv = [L[0], L[1], L[2] + 1], hl = Math.hypot(...hv), spec = Math.pow(Math.max(0, (nn[0] * hv[0] + nn[1] * hv[1] + nn[2] * hv[2]) / hl), 6 + S.light.shine * 0.8) * S.light.shine / 100;
           const k = S.light.amb / 100 + S.light.bright / 100 * dif, tint = S.light.warm ? [1, 0.93, 0.8] : [1, 1, 1];
-          out = col.map((v, i) => Math.round(HC.clamp(v * k * tint[i] + 255 * spec * tint[i], 0, 255)));
-        } else { const lit = 0.45 + 0.55 * Math.abs((nx * -0.3 + ny * 0.7 + nz * 0.65) / nl); out = col.map((v) => Math.round(v * lit)); }
-        const put = (poly3, layer) => { if (poly3.length < 3) return; const r = poly3.map((p) => pr.rot(p)); layers[layer].push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: out }); };
+          shade = (c) => c.map((v, i) => Math.round(HC.clamp(v * k * tint[i] + 255 * spec * tint[i], 0, 255)));
+        } else { const lit = 0.45 + 0.55 * Math.abs((nx * -0.3 + ny * 0.7 + nz * 0.65) / nl); shade = (c) => c.map((v) => Math.round(v * lit)); }
+        if (ghost) { const r = pts.map((p) => pr.rot(p)); ghostItems.push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: shade(col), alpha: 0.55 }); return; }
+        const put = (poly3, layer) => { if (poly3.length < 3) return; const r = poly3.map((p) => pr.rot(p)); layers[layer].push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: shade(layer === 0 && showWater && !keep ? UNDER : col) }); };
         if (!showWater) put(pts, 1);
         else { const fs = pts.map(side); if (fs.every((v) => v <= 0)) put(pts, 0); else if (fs.every((v) => v >= 0)) put(pts, 1); else { put(clip(pts, true), 0); put(clip(pts, false), 1); } }
       };
       const drawLayer = (l) => {
         l.sort((p, q) => p.z - q.z);                                        // far faces first
         ctx.lineWidth = 0.8; ctx.strokeStyle = P["--ink"];
-        l.forEach((t) => { ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1; });
+        l.forEach((t) => {
+          if (t.line) { ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.line[0][0], t.line[0][1]); ctx.lineTo(t.line[1][0], t.line[1][1]); ctx.stroke(); return; }
+          ctx.lineWidth = 0.8; ctx.strokeStyle = P["--ink"];
+          ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.8; ctx.stroke(); ctx.globalAlpha = 1; });
       };
       /* where the water plane meets the skin: line segments, chained into loops */
       const waterLoops = () => {
@@ -259,14 +556,14 @@
         }
         return loops;
       };
-      const drawWater = () => {
+      const drawWater = (lineToo) => {
         const loops = waterLoops(), mx = bd.maxX * 1.3 + 2, yy = (x, z) => (wd - wa * x - wc * z) / wb;
         ctx.beginPath();
         [[-mx, bd.minZ - 4], [mx, bd.minZ - 4], [mx, bd.maxZ + 4], [-mx, bd.maxZ + 4]].forEach(([x, z], i) => { const p = sp([x, yy(x, z), z]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
         ctx.closePath();
         loops.forEach((l) => { l.forEach((p, i) => { const s = sp(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); });
         ctx.fillStyle = "#2a8cff"; ctx.globalAlpha = 0.2; ctx.fill("evenodd"); ctx.globalAlpha = 1;      // water, with a hole where the boat sits
-        ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 3; loops.forEach((l) => poly(ctx, l.map(sp), false));   // the water line on the hull
+        if (lineToo) { ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 4; loops.forEach((l) => poly(ctx, l.map(sp), false)); }   // the water line on the hull
       };
       if (S.shaded) {
         for (let c = 0; c < h.n - 1; c++) for (let i = 0; i < 12; i++) for (const m of [false, true]) {
@@ -278,24 +575,57 @@
           const ring = h.virt[i].map((p) => p).concat(h.virt[i].slice().reverse().map(mir));
           face(ring, alt);
         }
-        const up = pr.rot([wa, wb, wc]), o = pr.rot([0, 0, 0]), fromBelow = showWater && up[2] - o[2] < 0;   // is the camera under the water?
-        const order = fromBelow ? [1, 0] : [0, 1];                           // draw the far side of the water first
-        drawLayer(layers[order[0]]);
-        if (showWater) drawWater();
-        drawLayer(layers[order[1]]);
+        if (!small) cv._lhits = [];
+        S.loads.forEach((l) => {                                            // the weights, as simple boxes
+          const T = LOAD_TYPES[l.type], col = rgb(T.color); let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9;
+          boxesOf(l).forEach((bx) => {
+            const cx = l.x + bx.c[1], cy = l.y + bx.c[2], cz = l.z + bx.c[0], hx = bx.s[1] / 2, hy = bx.s[2] / 2, hz = bx.s[0] / 2;
+            const C = (a, b, c) => [cx + a * hx, cy + b * hy, cz + c * hz];
+            [[[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[-1, -1, -1], [-1, 1, -1], [-1, 1, 1], [-1, -1, 1]],
+              [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]]
+              .forEach((f4) => face(f4.map((c) => C(...c)), col, true));
+            if (!small) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) { const s = sp(C(a, b, c)); X0 = Math.min(X0, s[0]); X1 = Math.max(X1, s[0]); Y0 = Math.min(Y0, s[1]); Y1 = Math.max(Y1, s[1]); }
+          });
+          if (!small) cv._lhits.push({ id: l.id, x0: X0, y0: Y0, x1: X1, y1: Y1 });
+        });
+        // The hull is solid: the water goes down first, then every face and the blue waterline are sorted together by depth.
+        const all = layers[0].concat(layers[1]);
+        if (showWater) {
+          drawWater(false);
+          waterLoops().forEach((l) => { for (let k = 0; k + 1 < l.length; k++) { const A = pr.rot(l[k]), B = pr.rot(l[k + 1]); all.push({ z: (A[2] + B[2]) / 2 + 2.5, line: [[pr.X(A), pr.Y(A)], [pr.X(B), pr.Y(B)]] }); } });
+        }
+        drawLayer(all);
+        if (S.ghost && !small) {                                           // the model being dragged in: see-through, on top
+          const l = S.ghost, col = rgb(LOAD_TYPES[l.type].color);
+          boxesOf(l).forEach((bx) => {
+            const cx = l.x + bx.c[1], cy = l.y + bx.c[2], cz = l.z + bx.c[0], hx = bx.s[1] / 2, hy = bx.s[2] / 2, hz = bx.s[0] / 2, C = (a, b, c) => [cx + a * hx, cy + b * hy, cz + c * hz];
+            [[[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[-1, -1, -1], [-1, 1, -1], [-1, 1, 1], [-1, -1, 1]],
+              [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]].forEach((f4) => face(f4.map((c) => C(...c)), col, true, true));
+          });
+          ghostItems.sort((a, b) => a.z - b.z);
+          ghostItems.forEach((t) => { ctx.globalAlpha = t.alpha; ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = P["--acc"]; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]); });
+        }
       }
-      for (let c = 0; c < h.n; c++) {
-        ctx.strokeStyle = S.shaded ? P["--ink"] : chineColor(c); ctx.lineWidth = small ? 1 : c === h.n - 1 ? 2.2 : 1.6;
-        for (const m of [false, true]) poly(ctx, h.virt.map((s) => sp(m ? mir(s[c]) : s[c])));
-      }
-      if (!S.shaded) {
+      if (!S.shaded) {                                                     // wireframe: lines only
+        for (let c = 0; c < h.n; c++) {
+          ctx.strokeStyle = chineColor(c); ctx.lineWidth = small ? 1 : c === h.n - 1 ? 2.2 : 1.6;
+          for (const m of [false, true]) poly(ctx, h.virt.map((s) => sp(m ? mir(s[c]) : s[c])));
+        }
         ctx.strokeStyle = P["--mute"]; ctx.lineWidth = 1; ctx.globalAlpha = 0.6;
         for (let b = 0; b < 13; b++) poly(ctx, h.virt[b].map((p) => sp(p)).concat(h.virt[b].slice().reverse().map((p) => sp(mir(p)))));
         ctx.globalAlpha = 1;
-        if (showWater) drawWater();
-      } else if (showWater) {                                              // keep the blue line crisp over the outlines
-        ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 3; waterLoops().forEach((l) => poly(ctx, l.map(sp), false));
-      }
+        if (showWater) drawWater(true);
+        (S.ghost && !small ? S.loads.concat([S.ghost]) : S.loads).forEach((l) => {                  // weights as wire boxes
+          ctx.strokeStyle = l === S.ghost ? P["--acc"] : LOAD_TYPES[l.type].color; ctx.lineWidth = small ? 1 : 2; ctx.setLineDash(l === S.ghost ? [5, 3] : []);
+          boxesOf(l).forEach((bx) => {
+            const cx = l.x + bx.c[1], cy = l.y + bx.c[2], cz = l.z + bx.c[0], hx = bx.s[1] / 2, hy = bx.s[2] / 2, hz = bx.s[0] / 2, C = (a, b, c) => sp([cx + a * hx, cy + b * hy, cz + c * hz]);
+            for (const a of [-1, 1]) for (const b of [-1, 1]) { poly(ctx, [C(a, b, -1), C(a, b, 1)]); poly(ctx, [C(a, -1, b), C(a, 1, b)]); poly(ctx, [C(-1, a, b), C(1, a, b)]); }
+          });
+          ctx.setLineDash([]);
+        });
+        if (!small) { cv._lhits = []; S.loads.forEach((l) => { let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9; boxesOf(l).forEach((bx) => { for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) { const s = sp([l.x + bx.c[1] + a * bx.s[1] / 2, l.y + bx.c[2] + b * bx.s[2] / 2, l.z + bx.c[0] + c * bx.s[0] / 2]); X0 = Math.min(X0, s[0]); X1 = Math.max(X1, s[0]); Y0 = Math.min(Y0, s[1]); Y1 = Math.max(Y1, s[1]); } }); cv._lhits.push({ id: l.id, x0: X0, y0: Y0, x1: X1, y1: Y1 }); }); }
+      }                                                                    // shaded: solid faces only, so nothing shows through the walls
+      if (!small && S.selLoad) { const t = (cv._lhits || []).find((x) => x.id === S.selLoad); if (t) { ctx.strokeStyle = P["--acc"]; ctx.lineWidth = 3; ctx.setLineDash([6, 3]); ctx.strokeRect(t.x0 - 4, t.y0 - 4, t.x1 - t.x0 + 8, t.y1 - t.y0 + 8); ctx.setLineDash([]); } }
       if (!small && S.light.on) {                         // a little dial showing where the light comes from
         const L = lightVec(), cx = 46, cy = 46, r = 28;
         ctx.strokeStyle = P["--ink"]; ctx.fillStyle = P["--card"]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke();
@@ -311,26 +641,58 @@
     function paint() {
       if (!root.isConnected) return;
       palette();
-      S.hy = HC.hydro(S.h, S.water.mode === "load" ? { load: S.water.load, heel: S.water.heel, pitch: S.water.pitch, salt: S.water.salt } : { wl: S.water.wl, heel: S.water.heel, pitch: S.water.pitch, salt: S.water.salt });
+      const Wt = S.water;
+      if (S.dragging && S.hy) { /* placing something: the boat stays exactly where it is until you let go */ }
+      else if (Wt.mode === "load") {
+        S.hy = HC.floatBoat(S.h, { hullW: Wt.load, loads: S.loads, auto: Wt.auto, heel: Wt.heel, pitch: Wt.pitch, salt: Wt.salt, fast: S.dragging });
+        S.ang = { heel: S.hy.heel, pitch: S.hy.pitch };
+        if (Wt.auto) { q.wheel.value = (Math.round(S.ang.heel * 10) / 10).toString(); q.wpitch.value = (Math.round(S.ang.pitch * 10) / 10).toString(); q.rheel.value = String(Math.round(S.ang.heel)); q.rpitch.value = String(Math.round(S.ang.pitch)); }
+      } else {
+        S.hy = HC.hydro(S.h, { wl: Wt.wl, heel: Wt.heel, pitch: Wt.pitch, salt: Wt.salt });
+        S.ang = { heel: Wt.heel, pitch: Wt.pitch };
+      }
       VIEWS.forEach(([v]) => { const cv = q.thumb[v]; if (v === "3d") draw3D(cv, true); else draw2D(cv, v, true); });
       if (S.view === "3d") draw3D(q.main, false); else if (S.view in S.vp) draw2D(q.main, S.view, false);
       paintReadouts();
       paintSelBar();
+      syncLoadFields();
     }
     function paintReadouts() {
       const b = HC.bounds(S.h);
       q.size.textContent = "Length " + fd(b.loa) + "  ·  Beam " + fd(b.beam) + "  ·  Depth " + fd(b.depth) + " " + unitName();
       const w = S.hy; if (!w) return;
+      const auto = S.water.mode === "load" && S.water.auto, fb = w.free;
       const rows = [
         ["Displacement", vol(w.vol) + "  =  " + wt(w.weight)],
         ["Water height (mid-hull)", w.sinks ? "over the sheer: it sinks" : fd(w.wl) + " " + unitName() + " above the keel"],
         ["Draft", fd(w.draft) + " " + unitName()],
-        ["Waterline length / beam", fd(w.lwl) + " / " + fd(w.bwl) + " " + unitName()],
+      ];
+      if (S.water.mode === "load" && !w.sinks) {
+        rows.push(["Trim", Math.abs(S.ang.pitch) < 0.05 ? "level" : (S.ang.pitch > 0 ? "bow up " : "bow down ") + Math.abs(S.ang.pitch).toFixed(1) + "°"],
+          ["Heel", Math.abs(S.ang.heel) < 0.05 ? "upright" : Math.abs(S.ang.heel).toFixed(1) + "° to " + (S.ang.heel > 0 ? "starboard" : "port")],
+          ["Draft at stem / stern", fd(w.fore) + " / " + fd(w.aft) + " " + unitName()],
+          ["Lowest freeboard", fb ? fd(fb.min) + " " + unitName() + (fb.min < 0 ? "  (water over the side!)" : "  at " + fb.at) : "n/a", fb && fb.min < 0 ? "bad" : ""],
+          ["Freeboard at transom", fb ? fd(fb.transom) + " " + unitName() : "n/a", fb && fb.transom < 0 ? "bad" : ""]);
+        if (S.loads.length || S.water.auto) rows.push(["Weights on board", wt(w.loadW) + " + hull " + wt(w.hullW)]);
+        if (auto && w.capsize) rows.push(["Capsizes", "to " + w.capsize + ": the weight is too far over for this hull to balance (shown at 60°)", "bad"]);
+        else if (auto && !w.converged) rows.push(["Note", "could not find a steady position: it may capsize", "bad"]);
+        else if (auto && !w.stable) rows.push(["Note", "unstable: it wants to flop to one side", "bad"]);
+      } else if (S.loads.length) rows.push(["Note", "weights only count when the water is set from the total weight", "bad"]);
+      rows.push(["Waterline length / beam", fd(w.lwl) + " / " + fd(w.bwl) + " " + unitName()],
         ["Block coefficient", w.cbk ? w.cbk.toFixed(2) : "n/a"],
         ["Centre of buoyancy", "z " + fd(w.cb[2]) + "  y " + fd(w.cb[1]) + "  x " + fd(w.cb[0])],
-        ["Centre of gravity (hull volume)", "z " + fd(w.cg[2]) + "  y " + fd(w.cg[1])],
-      ];
-      if (S.water.heel) rows.push(["Righting arm", fd(w.gz) + " " + unitName() + (w.gz < 0 ? "  (tipping it further)" : ""), w.gz < 0 ? "bad" : ""], ["Righting moment", Math.round(w.weight * w.gz * (S.units === "mm" ? 0.0115 : 1)) + (S.units === "mm" ? " kg·m" : " lb·in")]);
+        ["Centre of gravity", "z " + fd(w.cg[2]) + "  y " + fd(w.cg[1]) + "  x " + fd(w.cg[0])]);
+      if (S.ang.heel && !auto) rows.push(["Righting arm", fd(w.gz) + " " + unitName() + (w.gz < 0 ? "  (tipping it further)" : ""), w.gz < 0 ? "bad" : ""], ["Righting moment", momentTxt(w.weight, w.gz)]);
+      if (S.scale.on && w.cb) {
+        const N = S.scale.ratio, ftm = (inch) => (inch * N / 12).toFixed(1) + " ft (" + (inch * N * 0.0254).toFixed(1) + " m)", kn = 1.34 * Math.sqrt(Math.max(0, w.lwl) / 12), full = w.weight * N ** 3;
+        rows.push(["Scale", "1 : " + N, "head"], ["Full-size length", ftm(b.loa)], ["Full-size beam", ftm(b.beam)],
+          ["Full-size displacement", full >= 4400 ? (full * 0.000453592).toFixed(2) + " tonnes" : Math.round(full) + " lb (" + Math.round(full * 0.4536) + " kg)"],
+          ["Hull speed, model / full size", kn.toFixed(1) + " / " + (kn * Math.sqrt(N)).toFixed(1) + " kn  (" + (kn * 1.852).toFixed(1) + " / " + (kn * Math.sqrt(N) * 1.852).toFixed(1) + " km/h)"]);
+        if (S.scale.proto > 0) {
+          const tgt = S.scale.proto / N ** 3, diff = tgt - w.weight;
+          rows.push(["Weight for scale lines", wt(tgt)], [diff >= 0 ? "Ballast to add" : "Over scale weight by", wt(Math.abs(diff)) + (diff < 0 ? "  (sits deeper than the prototype)" : ""), diff < 0 ? "bad" : ""]);
+        }
+      }
       q.hydro.replaceChildren(...rows.map(([k, v, cl]) => el("div", { class: "hd-kv" + (cl ? " " + cl : "") }, el("span", {}, k), el("b", {}, v))));
     }
 
@@ -352,10 +714,22 @@
         cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
         const p = pos(e); ptrs.set(e.pointerId, p);
         if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam().z }; drag = null; return; }
-        if (S.view === "3d") { drag = { kind: "rot", p, yaw: S.cam.yaw, pitch: S.cam.pitch }; S.spin = false; return; }
-        const hit = nearest(p, e.pointerType === "touch" ? 26 : 14);
-        if (hit) { S.sel = { bh: hit.bh, c: hit.c }; S.bh = hit.bh; syncBhChips(); drag = { kind: "node", moved: false }; }
-        else { S.sel = null; drag = { kind: "pan", p, pu: S.vp[S.view].pu, pv: S.vp[S.view].pv }; }
+        if (S.view === "3d") {
+          const lid = loadHit3(cv, p);
+          if (lid) {
+            const l = loadById(lid), pr = proj(cv.clientWidth, cv.clientHeight), at = pr.unproject(p[0], p[1], l.y);
+            S.selLoad = lid; S.sel = null; S.dragging = true; q.loadList.querySelectorAll(".hd-load").forEach((d) => d.classList.toggle("sel", d.dataset.id === lid));
+            drag = { kind: "load3", id: lid, off: at ? [l.x - at[0], l.z - at[1]] : [0, 0], moved: false }; redraw(); return;
+          }
+          drag = { kind: "rot", p, yaw: S.cam.yaw, pitch: S.cam.pitch }; S.spin = false; return;
+        }
+        const hit = nearest(p, e.pointerType === "touch" ? 26 : 14), lid = !hit && S.view !== "section" ? loadHit2(cv, p) : null;
+        if (hit) { S.sel = { bh: hit.bh, c: hit.c }; S.bh = hit.bh; S.selLoad = null; syncBhChips(); drag = { kind: "node", moved: false }; }
+        else if (lid) {
+          const l = loadById(lid), f = cv._f, u = f.U(p[0]), v = f.V(p[1]);
+          S.selLoad = lid; S.sel = null; S.dragging = true; q.loadList.querySelectorAll(".hd-load").forEach((d) => d.classList.toggle("sel", d.dataset.id === lid));
+          drag = { kind: "load", id: lid, off: S.view === "plan" ? [l.z - u, l.x - v] : [l.z - u, l.y - v], moved: false };
+        } else { S.sel = null; S.selLoad = null; drag = { kind: "pan", p, pu: S.vp[S.view].pu, pv: S.vp[S.view].pv }; }
         redraw();
       });
       cv.addEventListener("pointermove", (e) => {
@@ -366,8 +740,9 @@
         if (drag.kind === "rot") { S.cam.yaw = drag.yaw + (p[0] - drag.p[0]) * 0.5; S.cam.pitch = HC.clamp(drag.pitch + (p[1] - drag.p[1]) * 0.5, -89, 89); redraw(); }
         else if (drag.kind === "pan") { const f = cv._f; S.vp[S.view].pu = drag.pu - (p[0] - drag.p[0]) / f.s; S.vp[S.view].pv = drag.pv + (p[1] - drag.p[1]) / f.s; redraw(); }
         else if (drag.kind === "node") { dragNode(p); drag.moved = true; }
+        else if (drag.kind === "load" || drag.kind === "load3") { dragLoad(drag, p, cv); drag.moved = true; }
       });
-      const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (drag && drag.kind === "node" && drag.moved) commit(); if (!ptrs.size) drag = null; };
+      const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (drag && (drag.kind === "load" || drag.kind === "load3")) { S.dragging = false; if (drag.moved) { commit(); syncLoadFields(); } redraw(); } else if (drag && drag.kind === "node" && drag.moved) commit(); if (!ptrs.size) drag = null; };
       cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
       cv.addEventListener("wheel", (e) => {
         e.preventDefault();
@@ -399,6 +774,7 @@
     }
     function onKey(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); restore(S.pos + (e.shiftKey ? 1 : -1)); return; }
+      if ((e.key === "Delete" || e.key === "Backspace") && S.selLoad && !S.sel) { e.preventDefault(); removeLoad(S.selLoad); return; }
       if (!/^Arrow/.test(e.key)) return;
       e.preventDefault();
       if (S.view === "3d") {
@@ -406,6 +782,18 @@
         if (e.key === "ArrowLeft") S.cam.yaw -= d; if (e.key === "ArrowRight") S.cam.yaw += d;
         if (e.key === "ArrowUp") S.cam.pitch = Math.min(89, S.cam.pitch + d); if (e.key === "ArrowDown") S.cam.pitch = Math.max(-89, S.cam.pitch - d);
         redraw(); return;
+      }
+      if (!S.sel && S.selLoad && (S.view === "plan" || S.view === "profile")) {          // nudge the selected weight
+        const l = loadById(S.selLoad), st2 = e.shiftKey ? 2 : e.altKey ? 0.125 : 0.5;
+        if (l) {
+          const mx = e.key === "ArrowRight" ? st2 : e.key === "ArrowLeft" ? -st2 : 0, my = e.key === "ArrowUp" ? st2 : e.key === "ArrowDown" ? -st2 : 0;
+          l.z = r2(l.z + mx);
+          if (S.view === "plan") l.x = r2(l.x + my); else { l.y = r2(l.y + my); l.ymode = "manual"; }
+          clampLoad(l);
+          if (l.ymode !== "manual") l.y = r2(autoY(l));
+          commit(); syncLoadFields(); redraw();
+        }
+        return;
       }
       if (!S.sel) return;
       const st = e.shiftKey ? 1 : e.altKey ? 0.0625 : 0.125, n = S.h.main[S.sel.bh][S.sel.c];
@@ -429,12 +817,19 @@
       q.info.value = h.info; q.designer.value = h.designer; q.email.value = h.email; q.date.value = h.date;
       q.autospline.checked = !!h.auto;
       ["load", "wl", "heel", "pitch"].forEach((k) => {
-        if (document.activeElement !== q["w" + k]) q["w" + k].value = k === "wl" ? fd(S.water.wl) : k === "load" && S.units === "mm" ? (S.water.load * 0.45359).toFixed(1) : String(Math.round(S.water[k] * 100) / 100);
+        if (document.activeElement !== q["w" + k]) q["w" + k].value = k === "wl" ? fd(S.water.wl) : k === "load" ? wIn(S.water.load) : String(Math.round(S.water[k] * 100) / 100);
       });
-      q.rheel.value = String(S.water.heel); q.rpitch.value = String(S.water.pitch);
+      q.rheel.value = String(S.water.auto ? Math.round(S.ang.heel) : S.water.heel); q.rpitch.value = String(S.water.auto ? Math.round(S.ang.pitch) : S.water.pitch);
+      const lock = S.water.auto && S.water.mode === "load";
+      [q.wheel, q.wpitch, q.rheel, q.rpitch].forEach((i) => { i.disabled = lock; });
+      q.autoBox.checked = S.water.auto; renderLoads();
+      q.modeFull.setAttribute("aria-checked", String(!S.scale.on)); q.modeScale.setAttribute("aria-checked", String(S.scale.on));
+      q.shrinkBtn.textContent = "Shrink hull to 1:" + S.scale.ratio; q.growBtn.textContent = "Enlarge ×" + S.scale.ratio + " to full size";
+      q.scaleCardEl.hidden = !S.scale.on; q.ratio.value = String(S.scale.ratio); q.mat.value = S.scale.mat;
+      q.protoUnit.textContent = metric() ? "kg" : "lb"; if (document.activeElement !== q.proto) q.proto.value = S.scale.proto ? String(Math.round(S.scale.proto * (metric() ? 0.45359237 : 1) * 100) / 100) : "";
       q.wmode.value = S.water.mode; q.salt.checked = S.water.salt; q.wshow.checked = S.water.show;
       q.loadRow.hidden = S.water.mode !== "load"; q.wlRow.hidden = S.water.mode === "load";
-      q.loadUnit.textContent = S.units === "mm" ? "kg" : "lb";
+      q.loadUnit.textContent = wLabel(); q.wunits.value = S.wunit;
       q.units.value = S.units; syncBhChips(); syncUndo();
       if (PAGES.some(([v]) => v === S.view)) buildPage();
     }
@@ -570,12 +965,28 @@
         await mutate("hulls", (a) => {
           if (!Array.isArray(a)) a = [];
           const i = a.findIndex((x) => x.id === id);
-          const rec = { id: id || uid(), name: S.name, info: S.h.info || "", at: new Date().toISOString(), text };
+          const rec = { id: id || uid(), name: S.name, info: S.h.info || "", at: new Date().toISOString(), text, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale };
           if (i >= 0) a[i] = rec; else a.push(rec);
           id = rec.id; return a;
         });
         S.saveId = id; commit(); toast("Saved “" + S.name + "” in HomeDrop"); libLoad();
       } catch { /* mutate already showed the error */ }
+    }
+    function setScaleMode(on) {
+      if (S.scale.on === on) return;
+      setScaleState({ on }); savePrefs(); renderPalette(); renderLoads(); syncPanel(); commit(); redraw();
+      toast(on ? "Scale model mode: parts in real sizes and grams" : "Full-size mode");
+    }
+    function convertScale(f) {                                              // the same boat at another size: lengths x f, weights x f cubed
+      if (!(f > 0) || f === 1) return;
+      const f3 = f ** 3;
+      HC.scale(S.h, f);
+      S.loads.forEach((l) => { l.x *= f; l.y *= f; l.z *= f; if (!LOAD_TYPES[l.type].abs) l.w *= f3; });      // real parts keep their real weight
+      S.water.load *= f3; S.water.wl *= f; S.sel = null;
+      for (const k of ["section", "profile", "plan"]) S.vp[k] = { z: 1, pu: 0, pv: 0 };
+      S.loads.forEach((l) => { clampLoad(l); if (l.ymode !== "manual") l.y = r2(autoY(l)); });
+      commit(); syncPanel(); renderLoads(); redraw();
+      toast(f < 1 ? "Hull is now a 1:" + S.scale.ratio + " model" : "Hull is full size again", "Undo", () => restore(S.pos - 1));
     }
     function exportStep() {
       try {
@@ -589,7 +1000,7 @@
       const box = q.lib; box.hidden = !S.showLib; if (!S.showLib) return;
       const row = (name, sub, actions) => el("li", {}, el("span", { class: "grow" }, el("b", {}, name), sub ? el("div", { class: "mute" }, sub) : ""), ...actions);
       const saved = S.lib == null ? [el("li", {}, el("span", { class: "mute" }, "Could not read the saved designs. Is the server running?"))] : S.lib.length ? S.lib.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map((r) => row(r.name, (r.info ? r.info + "  ·  " : "") + new Date(r.at).toLocaleDateString(), [
-        el("button", { type: "button", class: "p small", onclick: () => { try { setHull(HC.parse(r.text), r.name, r.id); S.showLib = false; renderLib(); } catch (e) { err(e.message); } } }, "Open"),
+        el("button", { type: "button", class: "p small", onclick: () => { try { setHull(HC.parse(r.text), r.name, r.id, { loads: r.loads, hullW: r.hullW, auto: r.auto, scale: r.scale }); S.showLib = false; renderLib(); } catch (e) { err(e.message); } } }, "Open"),
         el("button", { type: "button", class: "l", onclick: () => removeItem("hulls", r.id, r.name, libLoad) }, "Delete")])) : [el("li", {}, el("span", { class: "mute" }, "Nothing saved yet. Use Save to keep a design in HomeDrop."))];
       const opened = S.opened.map((o, i) => row(o.name, (o.h.info || "") + (o.h.info ? "  ·  " : "") + o.h.n + " chines", [el("button", { type: "button", class: "p small", onclick: () => { setHull(o.h, o.name); S.showLib = false; renderLib(); } }, "Open")]));
       box.replaceChildren(
@@ -613,12 +1024,15 @@
           el("strong", { class: "hd-title" }, "Hull Designer"), q.name,
           el("span", { class: "grow" }), q.undo, q.redo),
         el("div", { class: "row hd-actions" },
-          el("button", { type: "button", class: "p small", onclick: () => { setHull(HC.starter(), "Skiff"); toast("New starter hull"); } }, "New"),
+          el("button", { type: "button", class: "p small", onclick: () => { const h = HC.starter(); if (S.scale.on) HC.scale(h, 1 / S.scale.ratio); setHull(h, S.scale.on ? "Skiff 1:" + S.scale.ratio : "Skiff"); toast(S.scale.on ? "New starter hull at 1:" + S.scale.ratio : "New starter hull"); } }, "New"),
           el("button", { type: "button", class: "p small", onclick: () => pick.click() }, "Open .hul file"),
           el("button", { type: "button", class: "p small", onclick: () => { S.showLib = !S.showLib; if (S.showLib) libLoad(); else renderLib(); } }, "Saved designs"),
           el("button", { type: "button", class: "p small", onclick: saveToHome }, "Save to HomeDrop"),
           el("button", { type: "button", class: "p small", onclick: () => download(fileBase() + ".hul", HC.serialize(S.h), "text/plain") }, "Download .hul"),
-          el("button", { type: "button", class: "p small", onclick: exportStep }, "Export STEP"), pick));
+          el("button", { type: "button", class: "p small", onclick: exportStep }, "Export STEP"),
+          q.modeSeg = el("div", { class: "seg hd-mode", role: "radiogroup", "aria-label": "Size of the boat" },
+            q.modeFull = el("button", { type: "button", role: "radio", class: "segb", onclick: () => setScaleMode(false) }, "Full size"),
+            q.modeScale = el("button", { type: "button", role: "radio", class: "segb", onclick: () => setScaleMode(true) }, "Scale model")), pick));
       q.lib = el("div", { class: "card hd-lib", hidden: "" });
 
       // view buttons (with live thumbnails for the four main views)
@@ -647,8 +1061,10 @@
       // side
       q.chines = el("select", { "aria-label": "Number of chines", onchange: () => { HC.setChines(S.h, +q.chines.value); S.sel = null; commit(); syncPanel(); redraw(); } });
       for (let n = HC.MINN; n <= HC.MAXN; n++) q.chines.append(el("option", { value: String(n) }, n + (n === 2 ? " (a V or flat bottom)" : " chines")));
-      q.units = el("select", { "aria-label": "Units to show", onchange: () => { S.units = q.units.value; syncPanel(); redraw(); } },
-        el("option", { value: "dec" }, "inches (decimal)"), el("option", { value: "eighths" }, "inches and eighths"), el("option", { value: "mm" }, "millimetres"));
+      q.units = el("select", { "aria-label": "Units to show", onchange: () => { S.units = q.units.value; S.pref[S.scale.on ? "scale" : "full"].units = S.units; savePrefs(); syncPanel(); redraw(); } },
+        el("option", { value: "dec" }, "inches (decimal)"), el("option", { value: "eighths" }, "inches and eighths"), el("option", { value: "mm" }, "millimetres"), el("option", { value: "cm" }, "centimetres"));
+      q.wunits = el("select", { "aria-label": "Weight units", onchange: () => { S.wunit = q.wunits.value; S.pref[S.scale.on ? "scale" : "full"].wunit = S.wunit; savePrefs(); syncPanel(); redraw(); } },
+        el("option", { value: "lb" }, "pounds"), el("option", { value: "oz" }, "ounces"), el("option", { value: "kg" }, "kilograms"), el("option", { value: "g" }, "grams"));
       for (let i = 0; i < 5; i++) {
         const inp = numField("st" + i, SIDE[i] + " station", (e) => {
           const v = pd(e.value); if (isFinite(v)) { HC.setStation(S.h, i, v); commit(); } syncPanel(); redraw(); });
@@ -661,7 +1077,7 @@
       const hullCard = el("div", { class: "card" }, el("strong", {}, "Hull"), q.size,
         el("div", { class: "stack" },
           el("label", {}, "Chines", q.chines),
-          el("label", {}, "Show numbers as", q.units),
+          el("label", {}, "Show lengths as", q.units), el("label", {}, "Show weights as", q.wunits),
           el("div", { class: "hd-sub" }, "Bulkhead stations (distance from the stem)"), stationFields,
           el("label", { class: "hd-chk" }, q.lock, el("span", {}, "Lock stations (stop fore/aft moves)")),
           el("label", { class: "hd-chk" }, q.autospline, el("span", {}, "Fair the in-between sections automatically")),
@@ -670,13 +1086,13 @@
             HC.rescaleLOA(S.h, v); commit(); syncPanel(); redraw(); toast("Boat rescaled to " + fd(v) + " " + unitName()); } }, "Rescale"))));
 
       q.wmode = el("select", { "aria-label": "How to set the water", onchange: () => { S.water.mode = q.wmode.value; syncPanel(); redraw(); } },
-        el("option", { value: "load" }, "From the total weight (it floats)"), el("option", { value: "wl" }, "From a waterline height"));
-      q.wload = numField("wload", "Total weight", (i) => { const v = parseFloat(i.value); if (v >= 0) { S.water.load = S.units === "mm" ? v / 0.45359 : v; } syncPanel(); redraw(); });
+        el("option", { value: "load" }, "From the weights (it floats)"), el("option", { value: "wl" }, "From a waterline height"));
+      q.wload = numField("wload", "Total weight", (i) => { const v = parseFloat(i.value); const lb = wOut(i.value); if (isFinite(lb)) { S.water.load = lb; commit(); } syncPanel(); redraw(); });
       q.wwl = numField("wwl", "Waterline height", (i) => { const v = pd(i.value); if (isFinite(v)) S.water.wl = v; syncPanel(); redraw(); });
       const slider = (k, min, max, label) => { const inp = numField("w" + k, label, (i) => { const v = parseFloat(i.value); if (isFinite(v)) S.water[k] = HC.clamp(v, min, max); syncPanel(); redraw(); }); q["w" + k] = inp; return inp; };
       const rangeFor = (k, min, max, label) => { const r = el("input", { type: "range", min: String(min), max: String(max), step: "1", "aria-label": label }); r.value = String(S.water[k]); r.oninput = () => { S.water[k] = +r.value; q["w" + k].value = r.value; redraw(); }; q["r" + k] = r; return r; };
       q.loadUnit = el("span", { class: "hd-u" }); q.unitName.push(q.loadUnit);
-      q.loadRow = el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Total weight (hull + gear + people)"), el("span", { class: "hd-fi" }, q.wload, q.loadUnit));
+      q.loadRow = el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Boat weight (empty hull + fixed gear)"), el("span", { class: "hd-fi" }, q.wload, q.loadUnit));
       q.wlRow = el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Waterline height above the keel"), el("span", { class: "hd-fi" }, q.wwl, el("span", { class: "hd-u" }, "")));
       q.wlRow.querySelector(".hd-u").dataset.u = "1"; q.unitName.push(q.wlRow.querySelector(".hd-u"));
       q.salt = el("input", { type: "checkbox", id: "hd-salt", onchange: () => { S.water.salt = q.salt.checked; redraw(); } });
@@ -691,13 +1107,39 @@
           el("label", { class: "hd-chk" }, q.salt, el("span", {}, "Salt water")),
           el("label", { class: "hd-chk" }, q.wshow, el("span", {}, "Show the waterline")),
           q.hydro),
-        el("p", { class: "mute" }, "Assumes the hull weight is spread evenly through its volume. Fore-and-aft trim is only what you enter as pitch. An estimate for design work, not a stability certificate."));
+        el("p", { class: "mute" }, "The empty boat's weight is treated as acting at the middle of the hull's volume; the weights you place add to it. The boat is shown where its centre of buoyancy (B) sits under its centre of gravity (G). The first guess for the empty weight comes from the panel area: change it to your own figure. An estimate for design work, not a stability certificate."));
+      q.autoBox = el("input", { type: "checkbox", id: "hd-auto-trim", onchange: () => { S.water.auto = q.autoBox.checked; if (!S.water.auto) { S.water.heel = Math.round(S.ang.heel); S.water.pitch = Math.round(S.ang.pitch); } commit(); syncPanel(); redraw(); } });
+      q.pal = el("div", { class: "hd-palwrap" });
+      q.loadList = el("div", { class: "hd-loads" }); q.loadEmpty = el("p", { class: "mute" }, "Nothing on board yet."); q.loadTotal = el("div", { class: "hd-ltotal" });
+      q.ratio = numField("ratio", "Scale ratio", (i) => { const v = parseFloat(i.value); if (v >= 1 && v <= 1000) { S.scale.ratio = v; commit(); } syncPanel(); redraw(); });
+      q.mat = el("select", { "aria-label": "Hull skin", onchange: () => { S.scale.mat = q.mat.value; commit(); } }, ...MATS.map(([k, t]) => el("option", { value: k }, t)));
+      q.proto = numField("proto", "Prototype displacement", (i) => { const v = parseFloat(i.value); S.scale.proto = isFinite(v) && v > 0 ? (metric() ? v / 0.45359237 : v) : 0; commit(); syncPanel(); redraw(); });
+      q.protoUnit = el("span", { class: "hd-u" });
+      const scaleCard = el("div", { class: "card hd-scale" }, el("strong", {}, "Scale model"),
+        el("p", { class: "mute" }, "This design is the model. Set the ratio and it shows the full-size boat it stands for. Weights scale with the cube of the ratio, speeds with its square root."),
+        el("div", { class: "stack" },
+          el("div", { class: "row" }, el("span", { class: "hd-fl" }, "Scale 1 :"), el("span", { class: "hd-fi", style: "flex:0 1 90px" }, q.ratio)),
+          el("label", {}, "Hull skin (for the weight estimate)", q.mat),
+          el("button", { type: "button", class: "p small", onclick: () => { S.water.load = estimateHull(S.h); commit(); syncPanel(); redraw(); toast("Hull weight set to about " + wt(S.water.load) + " (panels, frames and finish)"); } }, "Estimate hull weight"),
+          el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Prototype displacement (optional)"), el("span", { class: "hd-fi" }, q.proto, q.protoUnit)),
+          el("div", { class: "row" },
+            q.shrinkBtn = el("button", { type: "button", class: "p small", onclick: () => convertScale(1 / S.scale.ratio) }, "Shrink to 1:N"),
+            q.growBtn = el("button", { type: "button", class: "p small", onclick: () => { convertScale(S.scale.ratio); setScaleMode(false); } }, "Enlarge to full size")),
+          el("p", { class: "mute" }, "Shrink / Enlarge change the hull and its weights by the ratio in one step (real parts keep their own weight). Give the real boat's displacement and the readouts say what the model should weigh, and how much ballast to add.")));
+      const weightsCard = el("div", { class: "card hd-weights" }, el("strong", {}, "Weights on board"),
+        el("p", { class: "mute" }, "Drag one onto the drawing (plan, profile, section or 3D), or tap it to add it. Then drag it around, or pick a place from its list."),
+        q.pal, q.loadEmpty, q.loadList, q.loadTotal,
+        el("label", { class: "hd-chk" }, q.autoBox, el("span", {}, "Let the boat settle: heel and trim come from the weights")));
       q.info = el("input", { type: "text", maxlength: "80", "aria-label": "Description" }); q.designer = el("input", { type: "text", maxlength: "60", "aria-label": "Designer" });
       q.email = el("input", { type: "text", maxlength: "80", "aria-label": "Email" }); q.date = el("input", { type: "text", maxlength: "20", "aria-label": "Date" });
       [["info", "info"], ["designer", "designer"], ["email", "email"], ["date", "date"]].forEach(([k, f]) => q[k].addEventListener("change", () => { S.h[f] = q[k].value; commit(); }));
       const infoCard = el("div", { class: "card" }, el("strong", {}, "About this design"), el("div", { class: "stack" },
         el("label", {}, "Description", q.info), el("label", {}, "Designer", q.designer), el("label", {}, "Email", q.email), el("label", {}, "Date", q.date)));
-      q.sideEl = el("div", { class: "hd-side" }, hullCard, waterCard, infoCard);
+      const foldCard = (card, open) => {                                   // a card whose title folds it, so the floating panel stays short
+        const d = el("details", { class: "card hd-dcard" }); if (open) d.open = true;
+        const sm = el("summary", {}); sm.append(card.firstChild); d.append(sm); while (card.firstChild) d.append(card.firstChild); return d;
+      };
+      q.sideEl = el("div", { class: "hd-side" }, (q.scaleCardEl = foldCard(scaleCard, true)), foldCard(weightsCard, true), foldCard(waterCard, true), foldCard(hullCard, false), foldCard(infoCard, false));
       const side = q.sideEl;
 
       // 3D controls sit under the main canvas
@@ -794,13 +1236,14 @@
     }
 
     /* ---------- start ---------- */
-    build();
+    build(); renderPalette();
     let start = null;
+    try { const pf = JSON.parse(localStorage.getItem("hd.hull.prefs") || "null"); if (pf && pf.pref) { S.pref = pf.pref; S.units = pf.units || S.units; S.wunit = pf.wunit || S.wunit; } } catch { /* no saved units */ }
     try {
       const d = JSON.parse(localStorage.getItem("hd.hull.draft") || "null");
-      if (d && d.text) start = { h: HC.parse(d.text), name: d.name, id: d.id };
+      if (d && d.text) start = { h: HC.parse(d.text), name: d.name, id: d.id, extra: { loads: d.loads, hullW: d.hullW, auto: d.auto, scale: d.scale } };
     } catch { /* no draft */ }
-    if (start) setHull(start.h, start.name, start.id); else setHull(S.h, S.name);
+    if (start) setHull(start.h, start.name, start.id, start.extra); else setHull(S.h, S.name);
     let v0 = "section"; try { v0 = localStorage.getItem("hd.hull.view") || "section"; } catch { /* ignore */ }
     setView(VIEWS.concat(PAGES).some(([v]) => v === v0) ? v0 : "section");
     const ro = new ResizeObserver(() => redraw()); ro.observe(q.main);
