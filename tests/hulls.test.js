@@ -3,6 +3,7 @@
    Run: node tests/hulls.test.js [folder-with-.hul-files]   (the folder is optional) */
 const fs = require("fs"), path = require("path");
 const H = require("../www/apps/hulls-core.js");
+const Bd = require("../www/apps/hulls-build.js");
 let bad = 0;
 const ok = (name, cond, extra) => { if (!cond) { bad++; console.log("  FAIL " + name + (extra ? "  " + extra : "")); } else console.log("  ok   " + name); };
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -74,6 +75,66 @@ ok("far too much weight on one side: it is reported as a capsize to that side", 
 { const st = H.starter(), ld = [{ w: 180, x: -14.39, y: 23.33, z: 73 }, { w: 60, x: 0, y: 15.6, z: 153 }], r = H.floatBoat(st, { hullW: 75, loads: ld, auto: true });
   ok("a heavy person off-centre in a small skiff: a capsize to port, not an invented balance to starboard", r.capsize === "port" || (r.heel < 0 && r.stable), JSON.stringify([r.capsize, r.heel, r.stable])); }
 ok("a modest off-centre load in the same skiff settles with a small list to that side", (() => { const r = H.floatBoat(H.starter(), { hullW: 75, loads: [{ w: 60, x: -8, y: 12, z: 73 }], auto: true }); return r.converged && r.stable && r.heel < -0.5 && r.heel > -30; })());
+
+/* --- building: skin thickness, stitch holes, tabs, fingers --- */
+{
+  const h4 = H.starter(); H.setChines(h4, 4);
+  const B = Bd.defaults(false); B.seam.keel = "glue"; B.seam.ends = "glue"; B.seam.chine = "stitch";
+  const p = Bd.patterns(h4, B), st = p.filter((x) => x.kind === "strake");
+  ok("stitch holes on only the chine seams: matching hole counts across each seam", st.length === 3 && st[1].holes.length === st[0].holes.length + st[2].holes.length && st[0].holes.length > 10, JSON.stringify(st.map((x) => x.holes.length)));
+  ok("every hole is inside its panel's outline", st.every((s) => s.holes.every(([x, y]) => x > -0.01 && y > -0.01 && x < s.size[0] + 0.01 && y < s.size[1] + 0.01)));
+  B.stitch.pattern = "double"; const dbl = Bd.patterns(h4, B).filter((x) => x.kind === "strake");
+  ok("double row doubles the holes", dbl[0].holes.length === 2 * st[0].holes.length);
+  B.stitch.pattern = "staggered"; const stg = Bd.patterns(h4, B).filter((x) => x.kind === "strake");
+  ok("staggered keeps the same hole count as a single row", stg[0].holes.length === st[0].holes.length);
+  B.stitch.pattern = "single"; B.stitch.tight = false; B.stitch.pitch = 4; B.stitch.margin = 1; const even = Bd.patterns(h4, B).filter((x) => x.kind === "strake");
+  ok("pitch is respected (holes about one pitch apart)", (() => { const lenA = even[0].chineLen[1]; const n = even[0].holes.length; return Math.abs(lenA / (n - 1) - 4) < 1.5; })(), "n " + even[0].holes.length);
+  B.seam.chine = "finger"; B.stitch.tight = true; const fg = Bd.patterns(h4, B).filter((x) => x.kind === "strake");
+  ok("finger joints change the panel outlines and drop the holes", fg[0].poly.length > 100 && fg[0].holes.length === 0);
+  const wood = Bd.defaults(false); wood.t = 0.5; const inn = Bd.innerSurface(box, 0.5);
+  ok("inner skin is one thickness inside the outside (box side wall)", near(box.virt[6][2][0] - inn[6][2][0], 0.5, 0.01) && near(inn[6][0][1] - box.virt[6][0][1], 0.5, 0.01), JSON.stringify([inn[6][2], inn[6][0]]));
+  const sc = Bd.defaults(true), hs = H.copy(H.starter()); H.scale(hs, 1 / 12);
+  const bp = Bd.patterns(hs, sc), fr = bp.filter((x) => x.kind === "frame");
+  ok("scale model: bulkheads get tabs and the skin gets matching slots", fr.length === 6 && fr.every((f) => f.tabs > 0) && bp.filter((x) => x.kind === "strake").every((s) => s.slots.length > 0), JSON.stringify(fr.map((f) => f.tabs)));
+  ok("tab slots are as wide as the bulkhead is thick (plus clearance)", (() => { const s = bp.find((x) => x.kind === "strake").slots[0]; const e = [Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]), Math.hypot(s[2][0] - s[1][0], s[2][1] - s[1][1])].sort((a, b) => a - b); return near(e[0], sc.bt + sc.tab.clear, 1e-6); })());
+  ok("a thicker skin weighs more", (() => { const a = Bd.defaults(false), b = Bd.defaults(false); b.t = a.t * 2; return Bd.skinWeightLb(h4, b) > 1.9 * Bd.skinWeightLb(h4, a); })());
+  const nst = H.nest(bp, {}), carried = nst.sheets.reduce((n, s) => n + s.items.reduce((m, it) => m + it.shapes.reduce((k, sh) => k + sh.holes.length + sh.slots.length, 0), 0), 0);
+  ok("holes and slots are carried onto the sheets and into the laser files", carried > 50 && /CIRCLE/.test(H.dxfPatterns(nst)) && /SLOTS/.test(H.dxfPatterns(nst)), "carried " + carried);
+}
+
+/* --- skeleton: bulkhead types, a list of bulkheads, runner notches, construction data --- */
+{
+  const hm = H.copy(H.starter()); H.setChines(hm, 4); H.scale(hm, 1 / 12);
+  const B = Bd.defaults(true), frames = () => Bd.patterns(hm, B).filter((x) => x.kind === "frame");
+  B.bulk.type = "solid"; const solid = frames();
+  B.bulk.type = "closed"; const ring = frames();
+  B.bulk.type = "open"; const u = frames();
+  ok("a closed ring is the same outline as the plate with the middle cut away", ring[0].cuts.length === 1 && H.area(ring[0].cuts[0]) > 0 && H.area(ring[0].cuts[0]) < H.area(ring[0].poly) && near(H.area(ring[0].poly), H.area(solid[0].poly), 1e-6));
+  ok("an open ring (U) is one outline with no hole and less material than the plate", u[0].cuts.length === 0 && H.area(u[0].poly) < H.area(solid[0].poly) && u[0].poly.length > solid[0].poly.length);
+  ok("the U is open at the top: its outline is not closed across the sheer", (() => { const p = u[0].poly, top = Math.max(...p.map((q) => q[1])); return p.filter((q) => near(q[1], top, 1e-6)).length >= 2; })());
+  B.bulk.type = "solid"; B.bulk.mode = "custom"; B.bulk.list = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, z: 1 + i * 1.5, type: i === 3 ? "open" : null }));
+  const many = frames();
+  ok("a list of seven bulkheads gives seven parts, each with its own type", many.length === 7 && many[3].ring === "open" && many[0].ring === "solid", many.map((f) => f.ring).join());
+  B.runners = [{ id: 1, kind: "chine", k: 0, w: 3 / 25.4, d: 3 / 25.4 }, { id: 2, kind: "chine", k: 1, w: 3 / 25.4, d: 3 / 25.4 }, { id: 3, kind: "panel", k: 1, f: 0.5, w: 3 / 25.4, d: 3 / 25.4 }];
+  const withN = frames(), allp = Bd.patterns(hm, B);
+  ok("runners cut notches into every bulkhead (keel, both chines, both panels)", withN.every((f) => f.notches === 5), withN.map((f) => f.notches).join());
+  ok("notches remove material", H.area(withN[0].poly) < H.area(many[0].poly));
+  ok("runners are listed as stock strips with the right count", allp.filter((x) => x.kind === "runner").length === 3 && allp.find((x) => x.name === "Keel runner").qty === 1 && allp.find((x) => x.name === "Chine runner 1").qty === 2);
+  ok("stock strips are not nested onto sheets", H.nest(allp, {}).sheets.every((s) => s.items.every((i) => allp[i.pi] === undefined || !allp[i.pi].stock)) && !H.nest(allp, {}).sheets.some((s) => s.items.some((i) => /runner/i.test(i.name))));
+  B.bulk.type = "closed"; const ringN = Bd.patterns(hm, B), nn = H.nest(ringN, {});
+  ok("cut-out middles go onto the sheets and into the laser files on the CUT layer", nn.sheets.some((s) => s.items.some((i) => i.shapes.some((sh) => sh.cuts.length))) && (H.dxfPatterns(nn).match(/CUT/g) || []).length > ringN.length);
+  const cons = Bd.construction(hm, B);
+  ok("construction data: bulkheads as plates at their stations, runners as paths", cons.frames.length === 7 && cons.frames.every((f) => f.outline.length > 4 && isFinite(f.zc)) && cons.runners.length === 3 && cons.runners[0].paths.length === 1 && cons.runners[1].paths.length === 2);
+  ok("a part's outline can be placed back at its hull position (ox, oy)", (() => { const f = ringN.find((x) => x.kind === "frame"), c = cons.frames[0]; return near(f.poly[0][0] + f.ox, c.outline[0][0], 1e-9); })());
+  let bad = 0; const dirL = path.join(process.env.HOME || "", "Downloads/hulls");
+  if (fs.existsSync(dirL)) for (const f of fs.readdirSync(dirL).filter((x) => /\.hul$/i.test(x)).slice(0, 120)) {
+    const hh = H.parse(fs.readFileSync(path.join(dirL, f), "latin1")), bb = Bd.defaults(false), bd = H.bounds(hh);
+    bb.bulk = { mode: "custom", type: "open", ribw: 2, next: 1, list: Array.from({ length: 6 }, (_, i) => ({ id: i, z: bd.minZ + (i + 1) * bd.loa / 7, type: i % 3 === 0 ? "closed" : null })) };
+    bb.runners = [{ id: 1, kind: "chine", k: 0, w: 0.5, d: 0.5 }, { id: 2, kind: "panel", k: 0, f: 0.5, w: 0.5, d: 0.5 }];
+    try { const ps = Bd.patterns(hh, bb); ps.forEach((p) => { if (p.poly.some((q) => !isFinite(q[0]) || !isFinite(q[1])) || p.cuts.some((c) => c.some((q) => !isFinite(q[0])))) throw new Error("nan"); }); Bd.construction(hh, bb); } catch (e) { bad++; }
+  }
+  ok("skeleton parts are finite on 120 real designs", bad === 0, bad + " failed");
+}
 
 /* --- STEP export --- */
 const bm = H.solidTriangles(box);

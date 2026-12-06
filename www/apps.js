@@ -7,7 +7,7 @@ const APPS = [
     id: "hulls", title: "Hull Designer", tag: "Boat building",
     blurb: "Design a hard-chine plywood boat: drag the chines in section, side, plan and 3D views, see how it floats, and get flat patterns and sheet layouts.",
     credit: "A web version of Hulls by Gregg Carlson (Carlson Design). Opens and saves his .hul files.",
-    scripts: ["apps/hulls-core.js", "apps/hulls.js"], styles: ["apps/hulls.css"], mount: (root, o) => window.HullDesigner.mount(root, o),
+    scripts: ["apps/hulls-core.js", "apps/hulls-build.js", "apps/hulls.js"], styles: ["apps/hulls.css"], mount: (root, o) => window.HullDesigner.mount(root, o),
     cover: '<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M14 56h172l-22 40H48z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M14 56l34 40M186 56L164 96M60 56l14 40M100 56v40M140 56l-14 40" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M100 56V16l36 30z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>',
   },
 ];

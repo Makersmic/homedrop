@@ -2,6 +2,12 @@
 
 Newest first. The text under a version heading becomes the release notes that Settings > Info shows ("What is new").
 
+## Unreleased
+- Hull Designer: the controls are now organised as four stages (Shape, Build, Float, Output); each shows only what it needs, and the file downloads moved to Output > Export.
+- Hull Designer: **Build** stage with real skin and bulkhead thickness (shown in 3D, used for bulkhead outlines and skin weight), seam methods (stitch and glue, finger joints, butt joint with backing strip, bulkhead tabs through slots), stitch hole patterns (single, staggered, double, pairs), spacing, setback, path and end margins, for full size or scale models. Holes, slots and fingers go into the flat parts, the sheets and the laser/CNC files (DXF layers CUT, HOLES, SLOTS, MARKS), and a cut list (CSV) is available.
+
+- Hull Designer, skeleton construction: a list of bulkheads you can add to, remove, edit and space evenly; each bulkhead can be a solid plate, a closed ring (O) or an open ring (U); runner strips (keel, chine, sheer, panel) with matching notches cut into every bulkhead and listed as stock parts; and a **Construction** 3D view that shows the cut bulkheads and runners assembled, with the skin off, see-through or solid. Rings, notches and tabs go through to the sheets and the laser/CNC files.
+
 ## [1.1.0] - 2026-12-06
 - New **Games** tab: a shelf of the family's games with their covers.
 - New **System** page in Settings: restart HomeDrop's services and check the drive's health.

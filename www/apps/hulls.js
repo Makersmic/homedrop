@@ -3,14 +3,25 @@
    Page code only; the maths is in hulls-core.js. Uses el / load / mutate / toast / err from app.js. */
 (function () {
   const HC = window.HullCore;
-  const VIEWS = [["section", "Section"], ["profile", "Profile"], ["plan", "Plan"], ["3d", "3D"]];
-  const PAGES = [["patterns", "Patterns"], ["sheets", "Sheets"], ["data", "Data"], ["about", "History"]];
+  const VIEWS = [["section", "Section"], ["profile", "Profile"], ["plan", "Plan"], ["3d", "3D"], ["frame", "Construction"]];
+  const is3d = (v) => v === "3d" || v === "frame";                          // both are the rotating 3D drawing
+  const HB = HC.build;
+  const PAGES = [["data", "Data table"], ["panels", "Panels"], ["sheets", "Sheets"], ["export", "Export"], ["about", "History"]];
+  /* The work goes in this order, and each stage only shows the controls it needs. */
+  const STAGES = [
+    { id: "shape", label: "Shape", views: ["section", "profile", "plan", "3d", "data"], sub: "Draw the hull lines" },
+    { id: "build", label: "Build", views: ["3d", "frame", "panels"], sub: "Skin, seams, bulkheads" },
+    { id: "float", label: "Float", views: ["plan", "profile", "section", "3d"], sub: "Weights, trim and water" },
+    { id: "output", label: "Output", views: ["sheets", "export"], sub: "Cut sheets and files" },
+  ];
   const HINT = {
     section: "Looking from behind the boat. Drag a square to move that point sideways and up. Pick a bulkhead above to highlight it.",
     profile: "The side view, bow on the left. Drag a point up or down; the three middle bulkheads stay flat and slide fore and aft as a whole (unless locked).",
     plan: "The view from above, bow on the left. Drag a point across or along; the plan shows both sides of the boat.",
     "3d": "Drag to turn the boat, scroll to zoom. Arrow keys also turn it. Shaded shows the flat panels you will cut.",
-    patterns: "Every panel flattened out to its true shape, in inches. Sheer, chine and keel panels are cut twice (once flipped for the other side).",
+    frame: "The cut bulkheads and runners assembled in 3D. Turn the skin off, see through it or show it solid. Drag to turn, scroll to zoom.",
+    panels: "Every part flattened to its true shape with its holes, slots, tabs and fingers. Side panels are cut twice (turn one over for the other side). Change a seam or a thickness and this updates.",
+    export: "Everything you can take away: the design file, the 3D model, and cutting files for a laser or CNC.",
     sheets: "A rough lay-out of the pieces on plywood sheets (tilted boxes, not tight puzzle-fitting). Long pieces need a splice: they show in red.",
     about: "Who made the original program, and where this version came from.",
     data: "Every point of the five main bulkheads. Type a number, or inches and eighths like 5-4 (5 1/2) or 5-0+ (5 1/16).",
@@ -70,8 +81,7 @@
       boxes: [{ c: [0, 0, 0], s: [MM(40), MM(30), MM(55)] }, { c: [MM(6), 0, -MM(55)], s: [MM(14), MM(12), MM(60)] }, { c: [MM(16), 0, -MM(88)], s: [MM(16), MM(3), MM(26)] }] }),
     partS: SCALE_PART("Other part", "Other part", 50, [30, 30, 20], "#7f8c8d", '<path d="M9 8h14l4 12H5z"/>', "Other"),
   });
-  const MATS = [["ply15", "Plywood 1.5 mm", 1.0], ["ply3", "Plywood 3 mm", 2.0], ["balsa3", "Balsa 3 mm", 0.5], ["glass", "Glass cloth and epoxy", 1.5], ["print", "3D print 1.2 mm", 1.3], ["abs", "Plasticard / ABS 1 mm", 1.1]];
-  const PLACES = [["centre", "Centre of the boat"], ["bow", "Bow"], ["fwd", "Forward"], ["aft", "Aft"], ["stern", "Stern (inside)"], ["transom", "On the transom"], ["port", "Port side"], ["stbd", "Starboard side"], ["cline", "On the centreline"]];
+    const PLACES = [["centre", "Centre of the boat"], ["bow", "Bow"], ["fwd", "Forward"], ["aft", "Aft"], ["stern", "Stern (inside)"], ["transom", "On the transom"], ["port", "Port side"], ["stbd", "Starboard side"], ["cline", "On the centreline"]];
   const SIDE = ["Stem", "Bulkhead 2", "Bulkhead 3", "Bulkhead 4", "Transom"];
   const CSSV = ["--ink", "--card", "--paper", "--line", "--acc", "--teal", "--mustard", "--sage", "--mute"];
 
@@ -80,7 +90,7 @@
     const S = {
       h: HC.starter(), name: "Skiff", saveId: null, view: "section", bh: 2, sel: null, units: "dec",
       vp: { section: { z: 1, pu: 0, pv: 0 }, profile: { z: 1, pu: 0, pv: 0 }, plan: { z: 1, pu: 0, pv: 0 } },
-      cam: { yaw: 58, pitch: 22, z: 1 }, shaded: true, spin: false, fold: false, scale: { on: false, ratio: 12, mat: "ply15", proto: 0 }, wunit: "lb", pref: { full: { units: "dec", wunit: "lb" }, scale: { units: "mm", wunit: "g" } }, loads: [], selLoad: null, dragging: false, ang: { heel: 0, pitch: 0 },
+      cam: { yaw: 58, pitch: 22, z: 1 }, shaded: true, spin: false, fold: false, build: HB.defaults(false), stage: "shape", lastView: { shape: "section", build: "3d", float: "plan", output: "sheets" }, cons: { skin: "ghost", runners: true, ends: true, labels: true }, scale: { on: false, ratio: 12, proto: 0 }, wunit: "lb", pref: { full: { units: "dec", wunit: "lb" }, scale: { units: "mm", wunit: "g" } }, loads: [], selLoad: null, dragging: false, ang: { heel: 0, pitch: 0 },
       light: { on: false, az: -40, el: 45, bright: 90, amb: 30, shine: 35, warm: true },
       water: { show: true, mode: "load", load: 120, wl: 3, heel: 0, pitch: 0, salt: false, auto: false },
       sheet: { len: 96, wid: 48, deck: false },
@@ -94,6 +104,7 @@
     const WTF = { lb: 1, oz: 16, kg: 0.45359237, g: 453.59237 };            // per pound
     const metric = () => S.units === "mm" || S.units === "cm";
     const fd = (v) => S.units === "eighths" ? HC.toEighths(v) : S.units === "mm" ? String(Math.round(v * 25.4 * 10) / 10) : S.units === "cm" ? String(Math.round(v * 2.54 * 100) / 100) : String(Math.round(v * 100) / 100);
+    const fdp = (v) => S.units === "eighths" ? HC.toEighths(v) : S.units === "mm" ? String(Math.round(v * 25.4 * 100) / 100) : S.units === "cm" ? String(Math.round(v * 2.54 * 1000) / 1000) : String(Math.round(v * 1000) / 1000);   // thicknesses and hole sizes need more digits
     const pd = (t) => { if (S.units === "mm" || S.units === "cm") { const v = parseFloat(t); return isFinite(v) ? v / DIMF[S.units] : NaN; } return HC.parseDim(t); };
     const unitName = () => S.units === "mm" ? "mm" : S.units === "cm" ? "cm" : "in";
     const wLabel = () => S.wunit;
@@ -109,23 +120,27 @@
     const savePrefs = () => { try { localStorage.setItem("hd.hull.prefs", JSON.stringify({ units: S.units, wunit: S.wunit, pref: S.pref })); } catch { /* private mode */ } };
 
     /* ---------- history + draft ---------- */
-    const snap = () => JSON.stringify({ h: S.h, name: S.name, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale });
+    const snap = () => JSON.stringify({ h: S.h, name: S.name, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale, build: S.build });
     function commit() {
       const s = snap();
       if (S.hist[S.pos] === s) return;
       S.hist = S.hist.slice(0, S.pos + 1); S.hist.push(s); if (S.hist.length > 80) S.hist.shift(); S.pos = S.hist.length - 1;
-      try { localStorage.setItem("hd.hull.draft", JSON.stringify({ name: S.name, id: S.saveId, text: HC.serialize(S.h), loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale })); } catch { /* private mode */ }
+      try { localStorage.setItem("hd.hull.draft", JSON.stringify({ name: S.name, id: S.saveId, text: HC.serialize(S.h), loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale, build: S.build })); } catch { /* private mode */ }
       syncUndo();
     }
     /* switch between full-size and scale-model settings (units and the parts shelf follow) */
     function setScaleState(sc) {
-      const on = !!sc.on;
+      const on = !!sc.on, wasOn = S.scale.on;
       if (on !== S.scale.on) { S.pref[S.scale.on ? "scale" : "full"] = { units: S.units, wunit: S.wunit }; const p = S.pref[on ? "scale" : "full"]; S.units = p.units; S.wunit = p.wunit; }
-      S.scale = Object.assign({ on: false, ratio: 12, mat: "ply15", proto: 0 }, S.scale, sc);
+      S.scale = Object.assign({ on: false, ratio: 12, proto: 0 }, S.scale, sc);
+      if (on !== wasOn) {                                                  // untouched build settings follow the mode (1.5 mm ply and 1 mm holes, or 6 mm ply and 3 mm holes)
+        if (!S.build.touched) S.build = HB.defaults(on);
+        if (!S.sheet.touched) S.sheet = on ? { len: 24, wid: 12, deck: S.sheet.deck } : { len: 96, wid: 48, deck: S.sheet.deck };
+      }
     }
     function restore(i) {
       if (i < 0 || i >= S.hist.length) return;
-      S.pos = i; const o = JSON.parse(S.hist[i]); S.h = o.h; S.name = o.name; S.sel = null; S.loads = o.loads || []; S.water.load = o.hullW != null ? o.hullW : S.water.load; S.water.auto = !!o.auto; S.selLoad = null; if (o.scale) setScaleState(o.scale); renderPalette(); renderLoads();
+      S.pos = i; const o = JSON.parse(S.hist[i]); S.h = o.h; S.name = o.name; S.sel = null; S.loads = o.loads || []; S.water.load = o.hullW != null ? o.hullW : S.water.load; S.water.auto = !!o.auto; S.selLoad = null; if (o.scale) setScaleState(o.scale); if (o.build) S.build = mergeBuild(o.build); renderPalette(); renderLoads();
       q.name.value = S.name; syncPanel(); redraw(); syncUndo();
     }
     const syncUndo = () => { if (q.undo) { q.undo.disabled = S.pos <= 0; q.redo.disabled = S.pos >= S.hist.length - 1; } };
@@ -137,13 +152,13 @@
       for (const k of ["section", "profile", "plan"]) S.vp[k] = { z: 1, pu: 0, pv: 0 };
       extra = extra || {}; S.loads = Array.isArray(extra.loads) ? extra.loads : []; S.selLoad = null;
       if (extra.scale) setScaleState(extra.scale);
+      if (extra.build) S.build = mergeBuild(extra.build); else if (!S.build.touched) S.build = HB.defaults(S.scale.on);
       S.water.load = extra.hullW != null ? extra.hullW : estimateHull(h); S.water.auto = extra.auto != null ? !!extra.auto : S.loads.length > 0;
       renderPalette(); renderLoads();
       q.name.value = S.name; S.hist = []; S.pos = -1; commit(); syncPanel(); redraw();
     }
 
-    const matKg = () => (MATS.find((m) => m[0] === S.scale.mat) || MATS[0])[2];
-    const estimateHull = (h) => HC.estimateHullWeight(h, S.scale.on ? { arealKgM2: matKg() } : null);
+    const estimateHull = (h) => HB.skinWeightLb(h, S.build);                // panel area x skin thickness x the material's density
 
     /* ---------- weights on board ---------- */
     const kScale = () => { const L = HC.bounds(S.h).loa; return L >= 60 && L <= 600 ? 1 : L / 150; };   // object sizes follow the boat's scale
@@ -442,12 +457,12 @@
     }
 
     /* ---------- 3D ---------- */
-    function proj(W, H) {
+    function proj(W, H, level) {
       const b = HC.bounds(S.h), cx = 0, cy = (b.maxY + b.minY) / 2, cz = (b.minZ + b.maxZ) / 2;
       const ya = S.cam.yaw * Math.PI / 180, pa = S.cam.pitch * Math.PI / 180, cyw = Math.cos(ya), syw = Math.sin(ya), cp = Math.cos(pa), sp = Math.sin(pa);
       /* the boat's own attitude: tip the model by its heel and trim so the water is level on the screen */
       let E1 = [1, 0, 0], N = [0, 1, 0], E2 = [0, 0, 1];
-      if (S.water.show && (S.ang.heel || S.ang.pitch)) {
+      if (!level && S.water.show && (S.ang.heel || S.ang.pitch)) {
         const D = Math.PI / 180, th = S.ang.heel * D, ph = S.ang.pitch * D;
         N = [-Math.sin(th), Math.cos(th) * Math.cos(ph), -Math.cos(th) * Math.sin(ph)];
         E1 = [Math.cos(th), Math.sin(th) * Math.cos(ph), -Math.sin(th) * Math.sin(ph)];
@@ -474,12 +489,13 @@
       return { rot, s, unproject, X: (v) => W / 2 + v[0] * s, Y: (v) => H / 2 - v[1] * s };
     }
     const lightVec = () => { const a = S.light.az * Math.PI / 180, e = S.light.el * Math.PI / 180; return [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)]; };
-    function draw3D(cv, small) {
+    function draw3D(cv, small, mode) {
       const { ctx, W, H } = size(cv); ctx.clearRect(0, 0, W, H);
-      const h = S.h, pr = proj(W, H), sp = (p) => { const v = pr.rot(p); return [pr.X(v), pr.Y(v), v[2]]; };
+      const frameMode = mode === "frame";
+      const h = S.h, pr = proj(W, H, frameMode), sp = (p) => { const v = pr.rot(p); return [pr.X(v), pr.Y(v), v[2]]; };
       ctx.lineJoin = "round"; ctx.lineCap = "round";
       const mir = (p) => [-p[0], p[1], p[2]];
-      const bd = HC.bounds(h), w = S.hy, showWater = !small && w && S.water.show;
+      const bd = HC.bounds(h), w = S.hy, showWater = !frameMode && !small && w && S.water.show;
       // the water surface:  a*x + b*y + c*z = d
       const th = S.ang.heel * Math.PI / 180, ph = S.ang.pitch * Math.PI / 180;
       const wa = -Math.sin(th), wb = Math.cos(th) * Math.cos(ph), wc = -Math.cos(th) * Math.sin(ph), wd = w ? wb * w.wl + wc * (bd.minZ + bd.maxZ) / 2 : 0;
@@ -511,15 +527,47 @@
           const k = S.light.amb / 100 + S.light.bright / 100 * dif, tint = S.light.warm ? [1, 0.93, 0.8] : [1, 1, 1];
           shade = (c) => c.map((v, i) => Math.round(HC.clamp(v * k * tint[i] + 255 * spec * tint[i], 0, 255)));
         } else { const lit = 0.45 + 0.55 * Math.abs((nx * -0.3 + ny * 0.7 + nz * 0.65) / nl); shade = (c) => c.map((v) => Math.round(v * lit)); }
-        if (ghost) { const r = pts.map((p) => pr.rot(p)); ghostItems.push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: shade(col), alpha: 0.55 }); return; }
+        if (ghost) { const r = pts.map((p) => pr.rot(p)); ghostItems.push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: shade(col), alpha: typeof ghost === "number" ? ghost : 0.55 }); return; }
         const put = (poly3, layer) => { if (poly3.length < 3) return; const r = poly3.map((p) => pr.rot(p)); layers[layer].push({ z: r.reduce((t, v) => t + v[2], 0) / r.length, pts: r.map((v) => [pr.X(v), pr.Y(v)]), col: shade(layer === 0 && showWater && !keep ? UNDER : col) }); };
         if (!showWater) put(pts, 1);
         else { const fs = pts.map(side); if (fs.every((v) => v <= 0)) put(pts, 0); else if (fs.every((v) => v >= 0)) put(pts, 1); else { put(clip(pts, true), 0); put(clip(pts, false), 1); } }
+      };
+      /* the cut bulkheads as plates at their stations, the runners, the end plates */
+      const addSkeleton = (items) => {
+        const cons = HB.construction(h, S.build), wood = [226, 190, 132], woodSide = [188, 150, 96];
+        const fill = (pts, c, a) => { ctx.globalAlpha = a == null ? 1 : a; ctx.fillStyle = "rgb(" + c.join(",") + ")"; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
+        const o0 = pr.rot([0, 0, 0]), nz = pr.rot([0, 0, 1])[2] - o0[2];            // does +z point toward the viewer?
+        cons.frames.forEach((f) => {
+          const z0 = f.zc - f.t / 2, z1 = f.zc + f.t / 2, S3 = (pt, z) => { const v = pr.rot([pt[0], pt[1], z]); return [pr.X(v), pr.Y(v)]; };
+          let cx = 0, cy = 0; f.outline.forEach((p) => { cx += p[0]; cy += p[1]; }); cx /= f.outline.length; cy /= f.outline.length;
+          const cr = pr.rot([cx, cy, f.zc]);
+          items.push({ z: cr[2], draw: () => {
+            const front = f.outline.map((p) => S3(p, z0)), back = f.outline.map((p) => S3(p, z1)), far = nz > 0 ? front : back, near = nz > 0 ? back : front;
+            const cutPaths = (z) => f.cuts.map((c) => c.map((p) => S3(p, z)));
+            const face2 = (pts, cuts, c) => { fill(pts, c); cuts.forEach((cu) => { ctx.moveTo(cu[0][0], cu[0][1]); cu.forEach((p) => ctx.lineTo(p[0], p[1])); ctx.closePath(); }); ctx.fill("evenodd"); ctx.globalAlpha = 1; ctx.strokeStyle = P["--ink"]; ctx.lineWidth = 1; ctx.stroke(); };
+            face2(far, cutPaths(nz > 0 ? z0 : z1), woodSide);
+            for (let k = 0; k < f.outline.length; k++) { const a = front[k], b = front[(k + 1) % front.length], c2 = back[(k + 1) % back.length], d = back[k]; fill([a, b, c2, d], woodSide); ctx.fill(); ctx.globalAlpha = 0.5; ctx.strokeStyle = P["--ink"]; ctx.lineWidth = 0.6; ctx.stroke(); ctx.globalAlpha = 1; }
+            f.cuts.forEach((cu) => { const fr = cu.map((p) => S3(p, z0)), bk = cu.map((p) => S3(p, z1)); for (let k = 0; k < cu.length; k++) { fill([fr[k], fr[(k + 1) % cu.length], bk[(k + 1) % cu.length], bk[k]], woodSide); ctx.fill(); } });
+            face2(near, cutPaths(nz > 0 ? z1 : z0), wood);
+            if (S.cons.labels && !small) { const top = f.outline.reduce((m, p) => (p[1] > m[1] ? p : m), f.outline[0]), tp = S3([top[0], top[1] + 0.02 * HC.bounds(h).loa], f.zc); ctx.fillStyle = P["--ink"]; ctx.font = "700 11px " + getComputedStyle(root).fontFamily; ctx.textAlign = "center"; ctx.fillText(f.name.replace(/ @.*/, ""), tp[0], tp[1] - 3); }
+          } });
+        });
+        if (S.cons.runners) cons.runners.forEach((r) => r.paths.forEach((path) => {
+          for (let i = 0; i + 1 < path.length; i++) {
+            const A = pr.rot(path[i]), B2 = pr.rot(path[i + 1]);
+            items.push({ z: (A[2] + B2[2]) / 2 - 0.5, draw: () => { ctx.strokeStyle = "rgb(150,104,52)"; ctx.lineWidth = Math.max(2, r.w * pr.s * 1.2); ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(pr.X(A), pr.Y(A)); ctx.lineTo(pr.X(B2), pr.Y(B2)); ctx.stroke(); ctx.lineCap = "round"; } });
+          }
+        }));
+        if (S.cons.ends) cons.ends.forEach((e) => {
+          const R = e.ring.map((p) => pr.rot(p)); if (R.length < 3) return;
+          items.push({ z: R.reduce((t, v) => t + v[2], 0) / R.length, draw: () => { fill(R.map((v) => [pr.X(v), pr.Y(v)]), wood, 0.55); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = P["--ink"]; ctx.lineWidth = 1; ctx.stroke(); } });
+        });
       };
       const drawLayer = (l) => {
         l.sort((p, q) => p.z - q.z);                                        // far faces first
         ctx.lineWidth = 0.8; ctx.strokeStyle = P["--ink"];
         l.forEach((t) => {
+          if (t.draw) { t.draw(); return; }
           if (t.line) { ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.line[0][0], t.line[0][1]); ctx.lineTo(t.line[1][0], t.line[1][1]); ctx.stroke(); return; }
           ctx.lineWidth = 0.8; ctx.strokeStyle = P["--ink"];
           ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.8; ctx.stroke(); ctx.globalAlpha = 1; });
@@ -565,18 +613,20 @@
         ctx.fillStyle = "#2a8cff"; ctx.globalAlpha = 0.2; ctx.fill("evenodd"); ctx.globalAlpha = 1;      // water, with a hole where the boat sits
         if (lineToo) { ctx.strokeStyle = "#1f7bff"; ctx.lineWidth = 4; loops.forEach((l) => poly(ctx, l.map(sp), false)); }   // the water line on the hull
       };
-      if (S.shaded) {
+      const skinMode = frameMode ? S.cons.skin : "solid", skinG = skinMode === "ghost" ? 0.2 : false;
+      const skin = (pts, col, keep) => { if (skinMode !== "off") face(pts, col, keep, skinG); };
+      if (S.shaded || frameMode) {
         for (let c = 0; c < h.n - 1; c++) for (let i = 0; i < 12; i++) for (const m of [false, true]) {
           const f = (p) => (m ? mir(p) : p);
-          face([f(h.virt[i][c]), f(h.virt[i + 1][c]), f(h.virt[i + 1][c + 1]), f(h.virt[i][c + 1])], c % 2 ? alt : base);
+          skin([f(h.virt[i][c]), f(h.virt[i + 1][c]), f(h.virt[i + 1][c + 1]), f(h.virt[i][c + 1])], c % 2 ? alt : base);
         }
-        if (Math.max(...h.virt.map((s) => s[0][0])) > 0.25) for (let i = 0; i < 12; i++) face([h.virt[i][0], h.virt[i + 1][0], mir(h.virt[i + 1][0]), mir(h.virt[i][0])], base);
+        if (Math.max(...h.virt.map((s) => s[0][0])) > 0.25) for (let i = 0; i < 12; i++) skin([h.virt[i][0], h.virt[i + 1][0], mir(h.virt[i + 1][0]), mir(h.virt[i][0])], base);
         for (const i of [12, 0]) {                                          // the transom (and the stem, if it has any width)
           const ring = h.virt[i].map((p) => p).concat(h.virt[i].slice().reverse().map(mir));
-          face(ring, alt);
+          skin(ring, alt);
         }
         if (!small) cv._lhits = [];
-        S.loads.forEach((l) => {                                            // the weights, as simple boxes
+        (frameMode ? [] : S.loads).forEach((l) => {                          // the weights, as simple boxes
           const T = LOAD_TYPES[l.type], col = rgb(T.color); let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9;
           boxesOf(l).forEach((bx) => {
             const cx = l.x + bx.c[1], cy = l.y + bx.c[2], cz = l.z + bx.c[0], hx = bx.s[1] / 2, hy = bx.s[2] / 2, hz = bx.s[0] / 2;
@@ -588,14 +638,26 @@
           });
           if (!small) cv._lhits.push({ id: l.id, x0: X0, y0: Y0, x1: X1, y1: Y1 });
         });
+        const tk = S.build.t;
+        if (tk > 0) {                                                       // the skin has a real thickness: an inside face, a top edge and end edges
+          const inn = HB.innerSurface(h, tk), ic = base.map((v) => Math.round(v * 0.82)), ica = alt.map((v) => Math.round(v * 0.82)), edge = [224, 198, 146];
+          const side = (p, m) => (m ? mir(p) : p);
+          for (const m of [false, true]) {
+            for (let c = 0; c < h.n - 1; c++) for (let i = 0; i < 12; i++) skin([side(inn[i][c], m), side(inn[i + 1][c], m), side(inn[i + 1][c + 1], m), side(inn[i][c + 1], m)], c % 2 ? ica : ic, true);
+            for (let i = 0; i < 12; i++) skin([side(h.virt[i][h.n - 1], m), side(h.virt[i + 1][h.n - 1], m), side(inn[i + 1][h.n - 1], m), side(inn[i][h.n - 1], m)], edge, true);
+            for (const i of [0, 12]) for (let c = 0; c < h.n - 1; c++) skin([side(h.virt[i][c], m), side(h.virt[i][c + 1], m), side(inn[i][c + 1], m), side(inn[i][c], m)], edge, true);
+          }
+          if (Math.max(...h.virt.map((s) => s[0][0])) > 0.25) for (let i = 0; i < 12; i++) skin([inn[i][0], inn[i + 1][0], mir(inn[i + 1][0]), mir(inn[i][0])], ic, true);
+        }
         // The hull is solid: the water goes down first, then every face and the blue waterline are sorted together by depth.
         const all = layers[0].concat(layers[1]);
+        if (frameMode) addSkeleton(all);
         if (showWater) {
           drawWater(false);
           waterLoops().forEach((l) => { for (let k = 0; k + 1 < l.length; k++) { const A = pr.rot(l[k]), B = pr.rot(l[k + 1]); all.push({ z: (A[2] + B[2]) / 2 + 2.5, line: [[pr.X(A), pr.Y(A)], [pr.X(B), pr.Y(B)]] }); } });
         }
         drawLayer(all);
-        if (S.ghost && !small) {                                           // the model being dragged in: see-through, on top
+        if (S.ghost && !small && !frameMode) {                                           // the model being dragged in: see-through, on top
           const l = S.ghost, col = rgb(LOAD_TYPES[l.type].color);
           boxesOf(l).forEach((bx) => {
             const cx = l.x + bx.c[1], cy = l.y + bx.c[2], cz = l.z + bx.c[0], hx = bx.s[1] / 2, hy = bx.s[2] / 2, hz = bx.s[0] / 2, C = (a, b, c) => [cx + a * hx, cy + b * hy, cz + c * hz];
@@ -606,7 +668,11 @@
           ghostItems.forEach((t) => { ctx.globalAlpha = t.alpha; ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = P["--acc"]; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]); });
         }
       }
-      if (!S.shaded) {                                                     // wireframe: lines only
+      if (frameMode && skinMode === "ghost") {                             // the skin, see-through, over the skeleton
+        ghostItems.sort((a, b) => a.z - b.z);
+        ghostItems.forEach((t) => { ctx.globalAlpha = t.alpha; ctx.fillStyle = "rgb(" + t.col.join(",") + ")"; ctx.beginPath(); t.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.3; ctx.strokeStyle = P["--ink"]; ctx.lineWidth = 0.8; ctx.stroke(); ctx.globalAlpha = 1; });
+      }
+      if (!S.shaded && !frameMode) {                                       // wireframe: lines only
         for (let c = 0; c < h.n; c++) {
           ctx.strokeStyle = chineColor(c); ctx.lineWidth = small ? 1 : c === h.n - 1 ? 2.2 : 1.6;
           for (const m of [false, true]) poly(ctx, h.virt.map((s) => sp(m ? mir(s[c]) : s[c])));
@@ -651,8 +717,8 @@
         S.hy = HC.hydro(S.h, { wl: Wt.wl, heel: Wt.heel, pitch: Wt.pitch, salt: Wt.salt });
         S.ang = { heel: Wt.heel, pitch: Wt.pitch };
       }
-      VIEWS.forEach(([v]) => { const cv = q.thumb[v]; if (v === "3d") draw3D(cv, true); else draw2D(cv, v, true); });
-      if (S.view === "3d") draw3D(q.main, false); else if (S.view in S.vp) draw2D(q.main, S.view, false);
+      VIEWS.forEach(([v]) => { const cv = q.thumb[v]; if (v === "3d") draw3D(cv, true); else if (v === "frame") draw3D(cv, true, "frame"); else draw2D(cv, v, true); });
+      if (S.view === "3d") draw3D(q.main, false); else if (S.view === "frame") draw3D(q.main, false, "frame"); else if (S.view in S.vp) draw2D(q.main, S.view, false);
       paintReadouts();
       paintSelBar();
       syncLoadFields();
@@ -714,8 +780,8 @@
         cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
         const p = pos(e); ptrs.set(e.pointerId, p);
         if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam().z }; drag = null; return; }
-        if (S.view === "3d") {
-          const lid = loadHit3(cv, p);
+        if (is3d(S.view)) {
+          const lid = S.view === "3d" ? loadHit3(cv, p) : null;
           if (lid) {
             const l = loadById(lid), pr = proj(cv.clientWidth, cv.clientHeight), at = pr.unproject(p[0], p[1], l.y);
             S.selLoad = lid; S.sel = null; S.dragging = true; q.loadList.querySelectorAll(".hd-load").forEach((d) => d.classList.toggle("sel", d.dataset.id === lid));
@@ -747,7 +813,7 @@
       cv.addEventListener("wheel", (e) => {
         e.preventDefault();
         const k = Math.exp(-e.deltaY * 0.0015);
-        if (S.view === "3d") { S.cam.z = HC.clamp(S.cam.z * k, 0.3, 12); redraw(); return; }
+        if (is3d(S.view)) { S.cam.z = HC.clamp(S.cam.z * k, 0.3, 12); redraw(); return; }
         const vp = S.vp[S.view], p = pos(e), f0 = cv._f, u = f0.U(p[0]), v = f0.V(p[1]);
         vp.z = HC.clamp(vp.z * k, 0.4, 40);
         const f1 = frame(S.view, cv._f ? cv.clientWidth : 1, cv.clientHeight, false);
@@ -755,7 +821,7 @@
       }, { passive: false });
       cv.addEventListener("keydown", onKey);
     }
-    const cam = () => (S.view === "3d" ? S.cam : S.vp[S.view]);
+    const cam = () => (is3d(S.view) ? S.cam : S.vp[S.view]);
     function nearest(p, r) {
       let best = null, bd = r * r;
       for (const t of q.main._hits || []) {
@@ -777,7 +843,7 @@
       if ((e.key === "Delete" || e.key === "Backspace") && S.selLoad && !S.sel) { e.preventDefault(); removeLoad(S.selLoad); return; }
       if (!/^Arrow/.test(e.key)) return;
       e.preventDefault();
-      if (S.view === "3d") {
+      if (is3d(S.view)) {
         const d = e.shiftKey ? 15 : 5;
         if (e.key === "ArrowLeft") S.cam.yaw -= d; if (e.key === "ArrowRight") S.cam.yaw += d;
         if (e.key === "ArrowUp") S.cam.pitch = Math.min(89, S.cam.pitch + d); if (e.key === "ArrowDown") S.cam.pitch = Math.max(-89, S.cam.pitch - d);
@@ -825,7 +891,7 @@
       q.autoBox.checked = S.water.auto; renderLoads();
       q.modeFull.setAttribute("aria-checked", String(!S.scale.on)); q.modeScale.setAttribute("aria-checked", String(S.scale.on));
       q.shrinkBtn.textContent = "Shrink hull to 1:" + S.scale.ratio; q.growBtn.textContent = "Enlarge ×" + S.scale.ratio + " to full size";
-      q.scaleCardEl.hidden = !S.scale.on; q.ratio.value = String(S.scale.ratio); q.mat.value = S.scale.mat;
+      q.ratio.value = String(S.scale.ratio); syncCards(); syncBuild();
       q.protoUnit.textContent = metric() ? "kg" : "lb"; if (document.activeElement !== q.proto) q.proto.value = S.scale.proto ? String(Math.round(S.scale.proto * (metric() ? 0.45359237 : 1) * 100) / 100) : "";
       q.wmode.value = S.water.mode; q.salt.checked = S.water.salt; q.wshow.checked = S.water.show;
       q.loadRow.hidden = S.water.mode !== "load"; q.wlRow.hidden = S.water.mode === "load";
@@ -840,14 +906,15 @@
       return inp;
     };
     function field(label, inp, unit) {
-      const u = el("span", { class: "hd-u" }); if (unit) { u.textContent = unit; q.unitName.push(u); }
+      const u = el("span", { class: "hd-u" }); if (unit) { u.textContent = unitName(); q.unitName.push(u); }
       return el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, label), el("span", { class: "hd-fi" }, inp, u));
     }
 
     /* ---------- pages (DOM, not canvas) ---------- */
     function buildPage() {
       const box = q.page; palette();
-      if (S.view === "patterns") box.replaceChildren(patternsPage());
+      if (S.view === "panels") box.replaceChildren(panelsPage());
+      else if (S.view === "export") box.replaceChildren(exportPage());
       else if (S.view === "sheets") box.replaceChildren(sheetsPage());
       else if (S.view === "data") box.replaceChildren(dataPage());
       else if (S.view === "about") box.replaceChildren(aboutPage());
@@ -855,43 +922,67 @@
     const svgNS = "http://www.w3.org/2000/svg";
     const svgEl = (tag, attrs, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; };
     function pieceSvg(p, wIn) {
-      const [w, h] = p.size, pad = 2;
+      const [w, h] = p.size, pad = Math.max(w, h) * 0.03;
       const svg = svgEl("svg", { viewBox: [-pad, -pad, w + 2 * pad, h + 2 * pad].join(" "), class: "hd-piece", role: "img", "aria-label": p.name, preserveAspectRatio: "xMidYMid meet" });
       svg.style.aspectRatio = (w + 2 * pad) + " / " + (h + 2 * pad);
       svgEl("polygon", { points: p.poly.map((a) => a[0].toFixed(2) + "," + (h - a[1]).toFixed(2)).join(" "), class: "hd-cut" }, svg);
+      (p.cuts || []).forEach((sl) => svgEl("polygon", { points: sl.map((a) => a[0].toFixed(3) + "," + (h - a[1]).toFixed(3)).join(" "), class: "hd-cutout" }, svg));
+      (p.slots || []).forEach((sl) => svgEl("polygon", { points: sl.map((a) => a[0].toFixed(3) + "," + (h - a[1]).toFixed(3)).join(" "), class: "hd-slot" }, svg));
+      (p.holes || []).forEach((q2) => svgEl("circle", { cx: q2[0].toFixed(3), cy: (h - q2[1]).toFixed(3), r: Math.max(q2[2] / 2, w / 400).toFixed(3), class: "hd-hole" }, svg));
       (p.marks || []).forEach((m) => svgEl("line", { x1: m.a[0].toFixed(2), y1: (h - m.a[1]).toFixed(2), x2: m.b[0].toFixed(2), y2: (h - m.b[1]).toFixed(2), class: "hd-mark" }, svg));
       if (p.centre !== undefined) svgEl("line", { x1: p.centre, y1: 0, x2: p.centre, y2: h, class: "hd-mark" }, svg);
       return svg;
     }
-    function patternsPage() {
-      const pcs = HC.patterns(S.h);
-      const grid = el("div", { class: "hd-pieces" });
+    function panelsPage() {
+      const pcs = HB.patterns(S.h, S.build), sm = HB.summary(pcs), grid = el("div", { class: "hd-pieces" });
       pcs.forEach((p) => {
         const meta = p.A ? "Edges " + fd(p.chineLen[0]) + " and " + fd(p.chineLen[1]) + " " + unitName() : "";
-        grid.append(el("figure", { class: "hd-fig" + (p.optional ? " opt" : "") },
+        const joins = (p.seams || []).map((s) => seamName(s.key) + ": " + (METHOD_TXT[s.method] || s.method)).join(" · ");
+        const th = p.kind === "frame" ? S.build.bt : p.kind === "runner" ? p.depth : S.build.t;
+        const ringTxt = p.kind === "frame" ? (p.ring === "closed" ? "closed ring (O)" : p.ring === "open" ? "open ring (U)" : "solid plate") + (p.fallback ? " (too small for a ring: solid)" : "") : "";
+        grid.append(el("figure", { class: "hd-fig" + (p.optional ? " opt" : "") + (p.kind === "strake" || p.kind === "keel" || p.kind === "deck" || p.kind === "strip" || p.kind === "runner" ? " wide" : ""), title: "Click to make it bigger or smaller", onclick: (e) => e.currentTarget.classList.toggle("wide") },
           pieceSvg(p),
-          el("figcaption", {}, el("b", {}, p.name + (p.qty > 1 ? "  ×" + p.qty : "") + (p.optional ? "  (optional)" : "")), el("span", {}, fd(p.size[0]) + " × " + fd(p.size[1]) + " " + unitName()), meta ? el("span", {}, meta) : "")));
+          el("figcaption", {}, el("b", {}, p.name + (p.qty > 1 ? "  ×" + p.qty : "") + (p.optional ? "  (optional)" : "")),
+            el("span", {}, p.kind === "runner" ? "stock strip " + fdp(p.size[1]) + " × " + fdp(th) + " × " + fd(p.size[0]) + " " + unitName() : fd(p.size[0]) + " × " + fd(p.size[1]) + " " + unitName() + "  ·  " + fdp(th) + " " + unitName() + " thick"), meta ? el("span", {}, meta) : "", ringTxt ? el("span", {}, ringTxt + (p.notches ? ", " + p.notches + " notches" : "")) : "",
+            joins ? el("span", {}, joins) : "", (p.holes && p.holes.length) || p.tabs ? el("span", {}, (p.holes && p.holes.length ? p.holes.length + " holes" : "") + (p.holes && p.holes.length && (p.slots.length || p.tabs) ? ", " : "") + (p.slots && p.slots.length ? p.slots.length + " slots" : "") + (p.tabs ? p.tabs + " tabs" : "")) : "")));
       });
       return el("div", {},
-        el("div", { class: "row hd-dl" },
-          dlBtn("Pieces: DXF", () => { const n = HC.nest(pcs, { sheetLen: S.sheet.len, sheetWid: S.sheet.wid, deck: S.sheet.deck }); download(fileBase() + "-patterns.dxf", HC.dxfPatterns(n), "application/dxf"); }),
-          dlBtn("Offsets list (text)", () => download(fileBase() + "-offsets.txt", HC.offsetsText(S.h, pcs), "text/plain")),
-          dlBtn("Hull in 3D: DXF", () => download(fileBase() + "-3d.dxf", HC.dxf3d(S.h), "application/dxf"))),
+        el("div", { class: "row hd-legend" },
+          el("span", { class: "mute" }, sm.bulkheads + " bulkheads · " + sm.holes + " stitch holes · " + sm.slots + " slots · " + sm.tabs + " tabs" + (sm.notches ? " · " + sm.notches + " runner notches" : "")),
+          el("span", { class: "hd-lg hole" }, "hole"), el("span", { class: "hd-lg slot" }, "slot for a tab"), el("span", { class: "hd-lg mark" }, "score line (bulkhead / end)"),
+          el("span", { class: "grow" }), el("button", { type: "button", class: "p small", onclick: () => setStage("output") }, "Next: lay out the sheets ▸")),
         grid);
+    }
+    function exportPage() {
+      const pcs = HB.patterns(S.h, S.build), nest = HC.nest(pcs, nestOpts());
+      const dims = (s) => s.over ? [Math.max(nest.SW, ...s.items.map((t) => t.w)), Math.max(nest.SH, ...s.items.map((t) => t.h))] : [nest.SW, nest.SH];
+      const row = (title, desc, ...btns) => el("div", { class: "hd-exrow" }, el("div", {}, el("b", {}, title), el("p", { class: "mute" }, desc)), el("div", { class: "row" }, ...btns));
+      const cutList = () => {
+        const mat = HB.matOf(S.build).name, L = ["Part,Qty,Length,Width,Thickness,Material,Holes,Slots,Tabs"];
+        pcs.filter((p) => !p.optional || S.sheet.deck).forEach((p) => L.push([p.name + (p.stock ? " (stock strip)" : ""), p.qty || 1, fd(p.size[0]), fd(p.size[1]), fdp(p.kind === "frame" ? S.build.bt : p.kind === "runner" ? p.depth : S.build.t), p.stock ? "stock wood" : mat, p.holes.length, p.slots.length, p.tabs || 0].map((v) => '"' + v + '"').join(",")));
+        L.push("", '"Lengths in ' + unitName() + '"'); return L.join("\r\n") + "\r\n";
+      };
+      return el("div", { class: "hd-export" },
+        row("Design file", "The hull lines as a Carlson Hulls .hul file (the original program can open it). The build settings and weights stay with the saved design in HomeDrop.", dlBtn("Download .hul", () => download(fileBase() + ".hul", HC.serialize(S.h), "text/plain"))),
+        row("3D model", "A closed solid of the outside of the hull, in millimetres, for CAD (STEP), or the hull lines in 3D (DXF).", dlBtn("STEP (.stp)", exportStep), dlBtn("Lines in 3D (DXF)", () => download(fileBase() + "-3d.dxf", HC.dxf3d(S.h), "application/dxf"))),
+        row("Cutting files for a laser or CNC", "Every part laid out on sheets of the size you set in Sheets. DXF has layers CUT (outlines), HOLES (stitch holes, as circles), SLOTS, MARKS (score lines) and SHEET. SVG has one file per sheet.",
+          dlBtn("Sheets: DXF", () => download(fileBase() + "-sheets.dxf", HC.dxfPatterns(nest), "application/dxf")),
+          dlBtn("Sheets: SVG", () => nest.sheets.forEach((s, i) => { const [w, h] = dims(s); download(fileBase() + "-sheet" + (i + 1) + ".svg", HC.svgSheet(s, w, h), "image/svg+xml"); }))),
+        row("Parts list", "Every part with its quantity, size, thickness and material, as a spreadsheet file.", dlBtn("Cut list (CSV)", () => download(fileBase() + "-cutlist.csv", cutList(), "text/csv"))),
+        row("For marking out by hand", "A table of the offsets of every bulkhead and the points of every flat part.", dlBtn("Offsets list (text)", () => download(fileBase() + "-offsets.txt", HC.offsetsText(S.h, pcs), "text/plain"))));
     }
     const dlBtn = (t, fn) => el("button", { type: "button", class: "p small", onclick: fn }, t);
     function sheetsPage() {
-      const pcs = HC.patterns(S.h), nest = HC.nest(pcs, { sheetLen: S.sheet.len, sheetWid: S.sheet.wid, deck: S.sheet.deck });
-      const sz = (k, label) => field(label, numField("sh-" + k, label, (i) => { const v = parseFloat(i.value); if (v > 4) { S.sheet[k] = v; buildPage(); } }, { value: String(S.sheet[k]) }), "in");
+      const pcs = HB.patterns(S.h, S.build), nest = HC.nest(pcs, nestOpts());
+      const sz = (k, label) => { const inp = numField("sh-" + k, label, (i) => { const v = pd(i.value); if (v > 1) { S.sheet[k] = v; S.sheet.touched = true; buildPage(); } }); inp.value = fd(S.sheet[k]); return field(label, inp, "in"); };
       const dk = el("input", { type: "checkbox", id: "hd-deck", ...(S.sheet.deck ? { checked: "" } : {}) });
       dk.onchange = () => { S.sheet.deck = dk.checked; buildPage(); };
       const over = nest.sheets.filter((s) => s.over), ok = nest.sheets.filter((s) => !s.over);
       const dims = (s) => s.over ? [Math.max(nest.SW, ...s.items.map((t) => t.w)), Math.max(nest.SH, ...s.items.map((t) => t.h))] : [nest.SW, nest.SH];
       const out = el("div", {},
         el("div", { class: "row hd-sheetbar" }, sz("len", "Sheet length"), sz("wid", "Sheet width"), el("label", { class: "hd-chk" }, dk, el("span", {}, "Include the deck")),
-          dlBtn("Sheets: DXF", () => download(fileBase() + "-sheets.dxf", HC.dxfPatterns(nest), "application/dxf")),
-          dlBtn("Sheets: SVG", () => nest.sheets.forEach((s, i) => { const [w, h] = dims(s); download(fileBase() + "-sheet" + (i + 1) + ".svg", HC.svgSheet(s, w, h), "image/svg+xml"); }))),
-        el("p", { class: "mute" }, ok.length + " sheet" + (ok.length === 1 ? "" : "s") + " of " + S.sheet.len + " × " + S.sheet.wid + " in."
+          el("span", { class: "grow" }), el("button", { type: "button", class: "p small", onclick: () => setView("export") }, "Next: export the files ▸")),
+        el("p", { class: "mute" }, ok.length + " sheet" + (ok.length === 1 ? "" : "s") + " of " + fd(S.sheet.len) + " × " + fd(S.sheet.wid) + " " + unitName() + "."
           + (nest.split ? " Pieces longer than a sheet are cut into parts that overlap by " + nest.scarf + " in for a scarf or butt-strap joint." : "")
           + (over.length ? " " + over.length + " piece" + (over.length === 1 ? " is" : "s are") + " too wide for the sheet (red): split " + (over.length === 1 ? "it" : "them") + " yourself." : "")
           + " Where a piece is cut twice (one for each side), turn one copy over so the good face is out on both sides."));
@@ -903,9 +994,12 @@
         svgEl("rect", { x: 0, y: 0, width: w, height: h, class: "hd-board" }, svg);
         s.items.forEach((it) => HC.itemShapes(it).forEach((sh) => {
           svgEl("polygon", { points: sh.poly.map((p) => p[0].toFixed(2) + "," + (h - p[1]).toFixed(2)).join(" "), class: "hd-cut" }, svg);
+          sh.cuts.forEach((sl) => svgEl("polygon", { points: sl.map((a) => a[0].toFixed(3) + "," + (h - a[1]).toFixed(3)).join(" "), class: "hd-cutout" }, svg));
+          sh.slots.forEach((sl) => svgEl("polygon", { points: sl.map((a) => a[0].toFixed(3) + "," + (h - a[1]).toFixed(3)).join(" "), class: "hd-slot" }, svg));
+          sh.holes.forEach((q2) => svgEl("circle", { cx: q2[0].toFixed(3), cy: (h - q2[1]).toFixed(3), r: Math.max(q2[2] / 2, w / 500).toFixed(3), class: "hd-hole" }, svg));
           sh.marks.forEach((m) => svgEl("line", { x1: m.a[0].toFixed(2), y1: (h - m.a[1]).toFixed(2), x2: m.b[0].toFixed(2), y2: (h - m.b[1]).toFixed(2), class: "hd-mark" }, svg));
           let cx = 0, cy = 0; sh.poly.forEach((p) => { cx += p[0]; cy += p[1]; }); cx /= sh.poly.length; cy /= sh.poly.length;
-          const tx = svgEl("text", { x: cx.toFixed(1), y: (h - cy).toFixed(1), class: "hd-tx", "text-anchor": "middle", "font-size": Math.max(1.5, Math.min(3, h / 14)) }, svg);
+          const tx = svgEl("text", { x: cx.toFixed(1), y: (h - cy).toFixed(1), class: "hd-tx", "text-anchor": "middle", "font-size": Math.max(0.12, Math.min(2.2, h / 40)) }, svg);
           tx.textContent = it.name + (it.parts > 1 ? " (part " + it.part + " of " + it.parts + ")" : "");
         }));
         wrap.append(el("figure", { class: "hd-fig wide" }, svg, el("figcaption", {}, el("b", {}, (s.over ? "Too big for a sheet" : "Sheet " + (i + 1)) + "  ·  " + s.items.length + " piece" + (s.items.length === 1 ? "" : "s")))));
@@ -938,6 +1032,199 @@
       return el("div", { class: "hd-tablewrap" }, t);
     }
 
+    /* ---------- the Build stage: skin, seams and joinery ---------- */
+    const mergeBuild = (b) => {                                           // designs saved before a setting existed get its default
+      const d = HB.defaults(!!S.scale.on); b = b || {};
+      Object.keys(d).forEach((k) => { if (!(k in b)) b[k] = d[k]; });
+      b.bulk = Object.assign({}, d.bulk, b.bulk || {}); b.runnerSize = Object.assign({}, d.runnerSize, b.runnerSize || {});
+      return b;
+    };
+    const hasKeelPanel = () => Math.max(...S.h.virt.map((s) => s[0][0])) > 0.125;
+    function buildChanged() {
+      S.build.touched = true; if (S.build.bsame) S.build.bt = S.build.t;
+      commit(); syncBuild(); redraw();
+      if (S.view === "panels" || S.view === "sheets" || S.view === "export") buildPage();
+    }
+    function makeBuildCards() {
+      q.bsync = [];
+      const lenField = (id, label, get, set) => {
+        const inp = numField("b-" + id, label, (i) => { const v = pd(i.value); if (isFinite(v) && v > 0) { set(v); buildChanged(); } else syncBuild(); });
+        q.bsync.push(() => { if (document.activeElement !== inp) inp.value = fdp(get()); });
+        return { box: field(label, inp, "in"), inp };
+      };
+      const selField = (label, opts, get, set, id) => {
+        const s = el("select", { "aria-label": label, id: "hd-b-" + id, onchange: () => { set(s.value); buildChanged(); } }, ...opts.map(([v, t]) => el("option", { value: v }, t)));
+        q.bsync.push(() => { s.value = get(); });
+        return { box: el("label", {}, label, s), sel: s };
+      };
+      const chk = (label, get, set, id) => {
+        const c = el("input", { type: "checkbox", id: "hd-b-" + id, onchange: () => { set(c.checked); buildChanged(); } });
+        q.bsync.push(() => { c.checked = !!get(); });
+        return el("label", { class: "hd-chk" }, c, el("span", {}, label));
+      };
+      const B = () => S.build;
+      /* 1. what it is made of */
+      const mat = selField("Material", HB.MATERIALS.map((m) => [m.id, m.name]), () => B().mat, (v) => { B().mat = v; }, "mat");
+      const tk = lenField("t", "Skin thickness", () => B().t, (v) => { B().t = v; });
+      const bt = lenField("bt", "Bulkhead thickness", () => B().bt, (v) => { B().bt = v; });
+      q.btInp = bt.inp;
+      const same = chk("Bulkheads as thick as the skin", () => B().bsame, (v) => { B().bsame = v; }, "bsame");
+      const bpos = selField("Bulkheads sit", [["centre", "centred on their station"], ["fwd", "forward face on the station"], ["aft", "aft face on the station"]], () => B().bpos, (v) => { B().bpos = v; }, "bpos");
+      q.skinInfo = el("div", { class: "hd-ltotal" });
+      const matCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Skin and bulkheads"),
+        el("div", { class: "stack" }, mat.box, tk.box, same, bt.box, bpos.box, q.skinInfo,
+          el("button", { type: "button", class: "p small", onclick: () => { S.water.load = estimateHull(S.h); commit(); syncPanel(); redraw(); toast("Boat weight set to about " + wt(S.water.load) + ": skin only, add fittings in the Float stage"); } }, "Use as the boat weight")),
+        el("p", { class: "mute" }, "The hull lines are the outside of the skin. The 3D view shows the real skin thickness; bulkheads are cut to the inside of the skin."));
+      /* 2. how each seam is joined */
+      q.seamBox = el("div", { class: "hd-seams" });
+      const allSel = el("select", { "aria-label": "Set every chine seam", onchange: () => { if (!allSel.value) return; B().seam.chine = allSel.value; B().over = {}; allSel.value = ""; buildChanged(); } },
+        el("option", { value: "" }, "Set every chine seam to…"), ...HB.SEAM_METHODS.chine.map(([v, t]) => el("option", { value: v }, t)));
+      const seamCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Seams and joinery"),
+        el("p", { class: "mute" }, "How each edge is joined. Stitch and glue is the usual choice at full size; for a laser-cut model, finger joints and bulkhead tabs hold the shape without clamping."),
+        allSel, q.seamBox, q.seamNote = el("p", { class: "mute" }));
+      /* 3. stitch holes */
+      const S_ = () => B().stitch;
+      const dia = lenField("sdia", "Hole diameter", () => S_().dia, (v) => { S_().dia = v; });
+      const pitch = lenField("spitch", "Spacing along the seam", () => S_().pitch, (v) => { S_().pitch = v; });
+      const setb = lenField("sset", "Distance in from the edge", () => S_().setback, (v) => { S_().setback = v; });
+      const marg = lenField("smar", "Keep clear of the ends by", () => S_().margin, (v) => { S_().margin = v; });
+      const gap = lenField("sgap", "Row / pair gap", () => S_().gap, (v) => { S_().gap = v; });
+      const pat = selField("Pattern", [["single", "Single row"], ["staggered", "Staggered (alternate rows)"], ["double", "Double row"], ["paired", "Pairs (a wire loop through two holes)"]], () => S_().pattern, (v) => { S_().pattern = v; }, "spat");
+      const path = selField("Path of the holes", [["follow", "Follow the edge exactly"], ["smooth", "Smoothed (relaxes kinks at the stations)"]], () => S_().path, (v) => { S_().path = v; }, "spath");
+      q.gapBox = gap.box;
+      q.holeInfo = el("div", { class: "hd-ltotal" });
+      const holeCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Stitch holes"),
+        el("div", { class: "stack" }, pat.box, dia.box, pitch.box, setb.box, marg.box, q.gapBox, path.box,
+          chk("Closer together near the ends, where the panels curve most", () => S_().tight, (v) => { S_().tight = v; }, "stight"), q.holeInfo),
+        el("p", { class: "mute" }, "The holes of two panels that meet are placed at the same distances along the seam, so they line up when the panels are brought together."));
+      /* 4. tabs and fingers */
+      const T = () => B().tab;
+      const tw = lenField("tw", "Tab width", () => T().width, (v) => { T().width = v; });
+      const tp = lenField("tp", "Tab spacing", () => T().pitch, (v) => { T().pitch = v; });
+      const tc = lenField("tc", "Clearance (slot over tab)", () => T().clear, (v) => { T().clear = v; });
+      const fp = lenField("fp", "Finger length along the seam", () => B().finger.pitch, (v) => { B().finger.pitch = v; });
+      const sw = lenField("sw", "Backing strip width", () => B().strip.width, (v) => { B().strip.width = v; });
+      q.tabInfo = el("div", { class: "hd-ltotal" });
+      const tabCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Tabs, fingers and strips"),
+        el("div", { class: "stack" }, tw.box, tp.box, tc.box, fp.box, sw.box, q.tabInfo),
+        el("p", { class: "mute" }, "Bulkhead tabs are as long as the skin is thick and pass through slots cut in the skin. Slots are as wide as the bulkhead is thick plus the clearance: set the clearance to suit your laser's kerf."));
+      /* 5. the skeleton: a list of bulkheads */
+      q.bulkBox = el("div", { class: "hd-bulks" });
+      const bmode = selField("Bulkheads at", [["design", "the design's stations (BH 2 to 4 and extra frames)"], ["custom", "my own list"]], () => B().bulk.mode, (v) => { if (v === "custom" && !B().bulk.list.length) copyDesignBulkheads(); B().bulk.mode = v; }, "bmode");
+      const btype = selField("Bulkhead shape", HB.FRAME_TYPES, () => B().bulk.type, (v) => { B().bulk.type = v; }, "btype");
+      const rw = lenField("ribw", "Rib width (ring bulkheads)", () => B().bulk.ribw, (v) => { B().bulk.ribw = v; });
+      q.evenN = numField("even-n", "How many bulkheads", () => {}); q.evenN.value = "8";
+      q.bulkNote = el("p", { class: "mute" });
+      const bulkCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Bulkheads"),
+        el("p", { class: "mute" }, "A plate fills the whole section. A ring keeps only a rib round the edge: a closed ring (O) has a top bar, an open ring (U) is open at the top, like a skeleton. Every bulkhead is cut to the inside of the skin, with tabs if the seams say so."),
+        el("div", { class: "stack" }, btype.box, rw.box, bmode.box),
+        q.bulkBox,
+        el("div", { class: "row hd-bulkact" },
+          el("button", { type: "button", class: "p small", onclick: () => addBulkhead() }, "Add a bulkhead"),
+          el("span", { class: "hd-fi", style: "flex:0 1 70px" }, q.evenN),
+          el("button", { type: "button", class: "p small", onclick: () => { const n2 = Math.round(parseFloat(q.evenN.value)); if (n2 >= 1 && n2 <= 60) spaceBulkheads(n2); else err("Choose from 1 to 60 bulkheads."); } }, "Space evenly")), q.bulkNote);
+      /* 6. runners: strips of wood along the inside of the skin, through notches in the bulkheads */
+      q.runBox = el("div", { class: "hd-runs" });
+      const rsw = lenField("rsw", "Strip width", () => B().runnerSize.w, (v) => { B().runnerSize.w = v; });
+      const rsd = lenField("rsd", "Strip depth", () => B().runnerSize.d, (v) => { B().runnerSize.d = v; });
+      const runCard = el("div", { class: "card hd-bcard" }, el("strong", {}, "Runners and notches"),
+        el("p", { class: "mute" }, "Strips of wood that run the length of the boat along the inside of the skin: a keel runner, chine runners, a sheer clamp, or rails to mount things on later. Each bulkhead is notched so the strip passes through. The strips are listed with the parts as stock, not laid out on sheets."),
+        el("div", { class: "stack" }, rsw.box, rsd.box),
+        el("div", { class: "row hd-bulkact" },
+          el("button", { type: "button", class: "p small", onclick: () => addRunner("c", 0) }, "+ Keel"),
+          el("button", { type: "button", class: "p small", onclick: () => { for (let k = 1; k < S.h.n - 1; k++) addRunner("c", k, true); buildChanged(); } }, "+ All chines"),
+          el("button", { type: "button", class: "p small", onclick: () => addRunner("c", S.h.n - 1) }, "+ Sheer clamp"),
+          el("button", { type: "button", class: "p small", onclick: () => addRunner("p", 0) }, "+ On a panel")),
+        q.runBox);
+      return [matCard, seamCard, holeCard, tabCard, bulkCard, runCard];
+    }
+    /* ---- bulkhead list and runner list ---- */
+    const spanZ = () => { const b = HC.bounds(S.h); return [b.minZ, b.maxZ]; };
+    function copyDesignBulkheads() {
+      S.build.bulk.list = HB.frameList(S.h, Object.assign({}, S.build, { bulk: Object.assign({}, S.build.bulk, { mode: "design" }) })).map((f) => ({ id: S.build.bulk.next++, z: Math.round(f.z * 1000) / 1000, type: null }));
+    }
+    function addBulkhead() {
+      const B = S.build; if (B.bulk.mode !== "custom") { copyDesignBulkheads(); B.bulk.mode = "custom"; }
+      const [z0, z1] = spanZ(), zs = [z0].concat(B.bulk.list.map((x) => x.z).sort((a, b) => a - b), [z1]);
+      let best = 0, at = (z0 + z1) / 2; for (let i = 0; i + 1 < zs.length; i++) if (zs[i + 1] - zs[i] > best) { best = zs[i + 1] - zs[i]; at = (zs[i] + zs[i + 1]) / 2; }
+      B.bulk.list.push({ id: B.bulk.next++, z: Math.round(at * 1000) / 1000, type: null }); buildChanged();
+    }
+    function spaceBulkheads(n2) {
+      const B = S.build, [z0, z1] = spanZ(); B.bulk.mode = "custom";
+      B.bulk.list = Array.from({ length: n2 }, (_, i) => ({ id: B.bulk.next++, z: Math.round((z0 + (i + 1) * (z1 - z0) / (n2 + 1)) * 1000) / 1000, type: null })); buildChanged();
+    }
+    function renderBulkheads() {
+      if (q.bulkBox.contains(document.activeElement)) return;
+      const B = S.build, rows = [];
+      const parts = HB.frameList(S.h, B);
+      if (B.bulk.mode === "custom") {
+        B.bulk.list.slice().sort((a, b) => a.z - b.z).forEach((x, i) => {
+          const z = numField("bz-" + x.id, "Station of bulkhead " + (i + 1), (inp) => { const v = pd(inp.value); if (isFinite(v) && v > 0) { x.z = v; buildChanged(); } else syncBuild(); }); z.value = fd(x.z);
+          const ty = el("select", { "aria-label": "Shape of bulkhead " + (i + 1), onchange: () => { x.type = ty.value || null; buildChanged(); } }, el("option", { value: "" }, "as above"), ...HB.FRAME_TYPES.map(([v, t2]) => el("option", { value: v }, t2)));
+          ty.value = x.type || "";
+          rows.push(el("div", { class: "hd-brow" }, el("span", { class: "hd-bn" }, String(i + 1)), field("Station", z, "in"), ty, el("button", { type: "button", class: "l", "aria-label": "Remove bulkhead " + (i + 1), onclick: () => { B.bulk.list = B.bulk.list.filter((y) => y !== x); buildChanged(); } }, "✕")));
+        });
+        q.bulkNote.textContent = B.bulk.list.length + " bulkheads, stations measured from the stem. Bulkheads at the very ends of the hull are not made: the stem and transom plates do that job.";
+      } else {
+        parts.forEach((f) => rows.push(el("div", { class: "hd-brow ro" }, el("span", {}, f.name.replace(/ @.*/, "")), el("span", { class: "mute" }, "station " + fd(f.z) + " " + unitName()))));
+        q.bulkNote.textContent = "These follow the stations you set in the Shape stage. Choose “my own list” to add as many as you like.";
+      }
+      q.bulkBox.replaceChildren(...rows);
+    }
+    const RUN_NAMES = (k, n2, kind) => kind === "c" ? (k === 0 ? "Keel" : k === n2 - 1 ? "Sheer" : "Chine " + k) : "Panel " + (k + 1);
+    function addRunner(kind, k, quiet) {
+      const B = S.build, sz = B.runnerSize, r = kind === "c" ? { id: B.bulk.next++, kind: "chine", k, w: sz.w, d: sz.d } : { id: B.bulk.next++, kind: "panel", k: Math.min(k, S.h.n - 2), f: 0.5, w: sz.w, d: sz.d };
+      B.runners.push(r); if (!quiet) buildChanged();
+    }
+    function renderRunners() {
+      if (q.runBox.contains(document.activeElement)) return;
+      const B = S.build, n2 = S.h.n, rows = [];
+      B.runners.forEach((r, i) => {
+        const where = el("select", { "aria-label": "Where runner " + (i + 1) + " goes", onchange: () => { const v = where.value; r.kind = v[0] === "c" ? "chine" : "panel"; r.k = +v.slice(1); if (r.kind === "panel" && !(r.f > 0)) r.f = 0.5; buildChanged(); } },
+          ...Array.from({ length: n2 }, (_, k) => el("option", { value: "c" + k }, "Along the " + RUN_NAMES(k, n2, "c").toLowerCase() + (k === 0 || k === n2 - 1 ? "" : " chine"))), ...Array.from({ length: n2 - 1 }, (_, k) => el("option", { value: "p" + k }, "On " + RUN_NAMES(k, n2, "p").toLowerCase())));
+        where.value = (r.kind === "chine" ? "c" : "p") + r.k;
+        const fld = (key, label, get, set) => { const inp = numField("r" + r.id + key, label, (e) => { const v = pd(e.value); if (isFinite(v) && v > 0) { set(v); buildChanged(); } else syncBuild(); }); inp.value = fdp(get()); return field(label, inp, "in"); };
+        const pos = el("input", { type: "text", inputmode: "decimal", "aria-label": "Position across the panel, percent" }); pos.value = String(Math.round((r.f || 0.5) * 100)); pos.onchange = () => { const v = parseFloat(pos.value); if (v >= 5 && v <= 95) { r.f = v / 100; buildChanged(); } else syncBuild(); };
+        rows.push(el("div", { class: "hd-rrow" }, el("div", { class: "row" }, where, el("button", { type: "button", class: "l", "aria-label": "Remove runner " + (i + 1), onclick: () => { B.runners = B.runners.filter((y) => y !== r); buildChanged(); } }, "✕")),
+          el("div", { class: "row" }, fld("w", "Width", () => r.w, (v) => { r.w = v; }), fld("d", "Depth", () => r.d, (v) => { r.d = v; }), ...(r.kind === "panel" ? [el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Across the panel"), el("span", { class: "hd-fi" }, pos, el("span", { class: "hd-u" }, "%")))] : []))));
+      });
+      if (!rows.length) rows.push(el("p", { class: "mute" }, "No runners yet."));
+      q.runBox.replaceChildren(...rows);
+    }
+    function renderSeams() {
+      const B = S.build, n = S.h.n, keel = hasKeelPanel(), rows = [];
+      const mk = (label, kind, get, set) => {
+        const opts = HB.SEAM_METHODS[kind], s = el("select", { "aria-label": label + " seam", onchange: () => { set(s.value); buildChanged(); } }, ...opts.map(([v, t]) => el("option", { value: v }, t)));
+        s.value = get(); return el("label", { class: "hd-seamrow" }, el("span", {}, label), s);
+      };
+      rows.push(mk("Keel line", "keel", () => B.seam.keel, (v) => { B.seam.keel = v; }));
+      for (let k = 1; k <= n - 2; k++) rows.push(mk("Chine " + k, "chine", () => B.over["c" + k] || B.seam.chine, (v) => { B.over["c" + k] = v; }));
+      rows.push(mk("Stem and transom", "ends", () => B.seam.ends, (v) => { B.seam.ends = v; }));
+      rows.push(mk("Bulkheads", "frames", () => B.seam.frames, (v) => { B.seam.frames = v; }));
+      q.seamBox.replaceChildren(...rows);
+      const notes = [];
+      if (B.seam.keel === "finger" && !keel) notes.push("Finger joints on the keel line need a keel panel (a wider keel); the two halves are stitched instead.");
+      if (B.seam.frames === "tab" && !(B.t > 0)) notes.push("Tabs need a skin thickness above zero.");
+      q.seamNote.textContent = notes.join(" ");
+    }
+    function syncBuild() {
+      if (!q.bsync) return;
+      const B = S.build; if (B.bsame) B.bt = B.t;
+      q.bsync.forEach((f) => f());
+      q.btInp.disabled = !!B.bsame;
+      q.gapBox.hidden = B.stitch.pattern === "single";
+      renderSeams(); renderBulkheads(); renderRunners();
+      const kg = HB.skinWeightLb(S.h, B);
+      q.skinInfo.textContent = "Skin weighs about " + wt(kg) + " (area × thickness × density, plus 35% for frames and glue).";
+      const parts = HB.patterns(S.h, B), sm = HB.summary(parts);
+      q.holeInfo.textContent = sm.holes ? sm.holes + " stitch holes in the whole boat." : "No seam is set to stitch and glue, so there are no holes.";
+      q.tabInfo.textContent = (sm.tabs ? sm.tabs + " bulkhead tabs and " + sm.slots + " slots. " : "") + (parts.some((p) => p.kind === "strip") ? "Backing strips are listed with the parts." : "");
+      q.bulkNote.textContent += sm.notches ? " " + sm.notches + " runner notches in all." : "";
+    }
+    const nestOpts = () => ({ sheetLen: S.sheet.len, sheetWid: S.sheet.wid, deck: S.sheet.deck, gap: S.scale.on ? 0.08 : 0.25, scarf: S.scale.on ? 0.5 : 3 });
+    const seamName = (k) => k === "keel" ? "keel" : k === "stem" ? "stem" : k === "transom" ? "transom" : "chine " + k.slice(1);
+    const METHOD_TXT = { stitch: "stitched", finger: "finger joint", butt: "butt + strip", glue: "glued", tab: "tabbed" };
+
     /* ---------- files ---------- */
     const fileBase = () => (S.name || "hull").replace(/[^\w.\- ]+/g, "").trim().replace(/\s+/g, "-") || "hull";
     function download(name, text, type) {
@@ -965,7 +1252,7 @@
         await mutate("hulls", (a) => {
           if (!Array.isArray(a)) a = [];
           const i = a.findIndex((x) => x.id === id);
-          const rec = { id: id || uid(), name: S.name, info: S.h.info || "", at: new Date().toISOString(), text, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale };
+          const rec = { id: id || uid(), name: S.name, info: S.h.info || "", at: new Date().toISOString(), text, loads: S.loads, hullW: S.water.load, auto: S.water.auto, scale: S.scale, build: S.build };
           if (i >= 0) a[i] = rec; else a.push(rec);
           id = rec.id; return a;
         });
@@ -1000,7 +1287,7 @@
       const box = q.lib; box.hidden = !S.showLib; if (!S.showLib) return;
       const row = (name, sub, actions) => el("li", {}, el("span", { class: "grow" }, el("b", {}, name), sub ? el("div", { class: "mute" }, sub) : ""), ...actions);
       const saved = S.lib == null ? [el("li", {}, el("span", { class: "mute" }, "Could not read the saved designs. Is the server running?"))] : S.lib.length ? S.lib.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map((r) => row(r.name, (r.info ? r.info + "  ·  " : "") + new Date(r.at).toLocaleDateString(), [
-        el("button", { type: "button", class: "p small", onclick: () => { try { setHull(HC.parse(r.text), r.name, r.id, { loads: r.loads, hullW: r.hullW, auto: r.auto, scale: r.scale }); S.showLib = false; renderLib(); } catch (e) { err(e.message); } } }, "Open"),
+        el("button", { type: "button", class: "p small", onclick: () => { try { setHull(HC.parse(r.text), r.name, r.id, { loads: r.loads, hullW: r.hullW, auto: r.auto, scale: r.scale, build: r.build }); S.showLib = false; renderLib(); } catch (e) { err(e.message); } } }, "Open"),
         el("button", { type: "button", class: "l", onclick: () => removeItem("hulls", r.id, r.name, libLoad) }, "Delete")])) : [el("li", {}, el("span", { class: "mute" }, "Nothing saved yet. Use Save to keep a design in HomeDrop."))];
       const opened = S.opened.map((o, i) => row(o.name, (o.h.info || "") + (o.h.info ? "  ·  " : "") + o.h.n + " chines", [el("button", { type: "button", class: "p small", onclick: () => { setHull(o.h, o.name); S.showLib = false; renderLib(); } }, "Open")]));
       box.replaceChildren(
@@ -1028,8 +1315,6 @@
           el("button", { type: "button", class: "p small", onclick: () => pick.click() }, "Open .hul file"),
           el("button", { type: "button", class: "p small", onclick: () => { S.showLib = !S.showLib; if (S.showLib) libLoad(); else renderLib(); } }, "Saved designs"),
           el("button", { type: "button", class: "p small", onclick: saveToHome }, "Save to HomeDrop"),
-          el("button", { type: "button", class: "p small", onclick: () => download(fileBase() + ".hul", HC.serialize(S.h), "text/plain") }, "Download .hul"),
-          el("button", { type: "button", class: "p small", onclick: exportStep }, "Export STEP"),
           q.modeSeg = el("div", { class: "seg hd-mode", role: "radiogroup", "aria-label": "Size of the boat" },
             q.modeFull = el("button", { type: "button", role: "radio", class: "segb", onclick: () => setScaleMode(false) }, "Full size"),
             q.modeScale = el("button", { type: "button", role: "radio", class: "segb", onclick: () => setScaleMode(true) }, "Scale model")), pick));
@@ -1041,7 +1326,12 @@
         const cv = el("canvas", { "aria-hidden": "true" }); q.thumb[v] = cv;
         tabs.append(el("button", { type: "button", role: "tab", class: "hd-tab", "data-v": v, onclick: () => setView(v) }, cv, el("span", {}, label)));
       });
-      PAGES.forEach(([v, label]) => tabs.append(el("button", { type: "button", role: "tab", class: "hd-tab page", "data-v": v, onclick: () => setView(v) }, el("span", {}, label))));
+      PAGES.filter(([v]) => v !== "about").forEach(([v, label]) => tabs.append(el("button", { type: "button", role: "tab", class: "hd-tab page", "data-v": v, onclick: () => setView(v) }, el("span", {}, label))));
+      q.tabs = tabs; q.vbtn = {}; tabs.querySelectorAll(".hd-tab").forEach((b) => { q.vbtn[b.dataset.v] = b; });
+      q.stageBar = el("div", { class: "hd-stages", role: "tablist", "aria-label": "Stage of the work" },
+        ...STAGES.map((st, i) => el("button", { type: "button", role: "tab", class: "hd-stb", "data-s": st.id, title: st.sub, onclick: () => setStage(st.id) }, el("b", {}, String(i + 1)), el("span", {}, st.label), el("em", {}, st.sub))),
+        el("span", { class: "grow" }),
+        q.histBtn = el("button", { type: "button", class: "hd-stb hist", onclick: () => setView("about") }, el("span", {}, "History")));
 
       q.main = el("canvas", { class: "hd-main", role: "img", "aria-label": "Hull drawing" });
       wire(q.main);
@@ -1056,7 +1346,7 @@
       q.size = el("div", { class: "hd-size" });
       q.fold = el("button", { type: "button", class: "hd-fold", "aria-expanded": "true", onclick: () => { S.fold = !S.fold; syncFold(); } }, "Controls ▸");
       q.view = el("div", { class: "hd-view" }, q.main, q.page, q.fold);
-      const stage = el("div", { class: "hd-stage" }, tabs, q.bhRow, q.view, q.hint, q.sel);
+      const stage = el("div", { class: "hd-stage" }, q.stageBar, tabs, q.bhRow, q.view, q.hint, q.sel);
 
       // side
       q.chines = el("select", { "aria-label": "Number of chines", onchange: () => { HC.setChines(S.h, +q.chines.value); S.sel = null; commit(); syncPanel(); redraw(); } });
@@ -1112,15 +1402,12 @@
       q.pal = el("div", { class: "hd-palwrap" });
       q.loadList = el("div", { class: "hd-loads" }); q.loadEmpty = el("p", { class: "mute" }, "Nothing on board yet."); q.loadTotal = el("div", { class: "hd-ltotal" });
       q.ratio = numField("ratio", "Scale ratio", (i) => { const v = parseFloat(i.value); if (v >= 1 && v <= 1000) { S.scale.ratio = v; commit(); } syncPanel(); redraw(); });
-      q.mat = el("select", { "aria-label": "Hull skin", onchange: () => { S.scale.mat = q.mat.value; commit(); } }, ...MATS.map(([k, t]) => el("option", { value: k }, t)));
       q.proto = numField("proto", "Prototype displacement", (i) => { const v = parseFloat(i.value); S.scale.proto = isFinite(v) && v > 0 ? (metric() ? v / 0.45359237 : v) : 0; commit(); syncPanel(); redraw(); });
       q.protoUnit = el("span", { class: "hd-u" });
       const scaleCard = el("div", { class: "card hd-scale" }, el("strong", {}, "Scale model"),
         el("p", { class: "mute" }, "This design is the model. Set the ratio and it shows the full-size boat it stands for. Weights scale with the cube of the ratio, speeds with its square root."),
         el("div", { class: "stack" },
           el("div", { class: "row" }, el("span", { class: "hd-fl" }, "Scale 1 :"), el("span", { class: "hd-fi", style: "flex:0 1 90px" }, q.ratio)),
-          el("label", {}, "Hull skin (for the weight estimate)", q.mat),
-          el("button", { type: "button", class: "p small", onclick: () => { S.water.load = estimateHull(S.h); commit(); syncPanel(); redraw(); toast("Hull weight set to about " + wt(S.water.load) + " (panels, frames and finish)"); } }, "Estimate hull weight"),
           el("label", { class: "hd-f" }, el("span", { class: "hd-fl" }, "Prototype displacement (optional)"), el("span", { class: "hd-fi" }, q.proto, q.protoUnit)),
           el("div", { class: "row" },
             q.shrinkBtn = el("button", { type: "button", class: "p small", onclick: () => convertScale(1 / S.scale.ratio) }, "Shrink to 1:N"),
@@ -1139,7 +1426,14 @@
         const d = el("details", { class: "card hd-dcard" }); if (open) d.open = true;
         const sm = el("summary", {}); sm.append(card.firstChild); d.append(sm); while (card.firstChild) d.append(card.firstChild); return d;
       };
-      q.sideEl = el("div", { class: "hd-side" }, (q.scaleCardEl = foldCard(scaleCard, true)), foldCard(weightsCard, true), foldCard(waterCard, true), foldCard(hullCard, false), foldCard(infoCard, false));
+      q.cards = [];
+      const addCard = (card, open, stage, cond) => { const d = foldCard(card, open); q.cards.push({ el: d, stage, cond }); return d; };
+      const bc = makeBuildCards();
+      q.scaleCardEl = addCard(scaleCard, true, "float", () => S.scale.on);
+      addCard(weightsCard, true, "float"); addCard(waterCard, true, "float");
+      addCard(hullCard, true, "shape"); addCard(infoCard, false, "shape");
+      bc.forEach((c, i) => addCard(c, [true, true, false, false, true, false][i], "build"));   // the rest stay folded until you want them
+      q.sideEl = el("div", { class: "hd-side" }, ...q.cards.map((c) => c.el));
       const side = q.sideEl;
 
       // 3D controls sit under the main canvas
@@ -1157,7 +1451,13 @@
         lightSlider("amb", 0, 100, "Ambient", "%"), lightSlider("shine", 0, 100, "Shine", "%"),
         el("label", { class: "hd-chk" }, q.warmBox = el("input", { type: "checkbox", checked: "", onchange: (e) => { S.light.warm = e.target.checked; redraw(); } }), el("span", {}, "Warm light")),
         el("button", { type: "button", class: "l", onclick: () => { Object.assign(S.light, { az: -40, el: 45, bright: 90, amb: 30, shine: 35, warm: true }); q.warmBox.checked = true; syncLight(); redraw(); } }, "Reset light")));
-      q.view.append(q.cam3, q.lightRow);                          // over the drawing on wide screens, below it on narrow ones
+      /* the construction view's own controls: the skin, runners, end plates, labels */
+      const skinBtn = (v, label) => el("button", { type: "button", role: "radio", class: "segb", "data-k": v, onclick: () => { S.cons.skin = v; syncCons(); redraw(); } }, label);
+      const consChk = (k, label) => el("label", { class: "hd-chk" }, el("input", { type: "checkbox", "data-k": k, onchange: (e) => { S.cons[k] = e.target.checked; redraw(); } }), el("span", {}, label));
+      q.consBar = el("div", { class: "card hd-lightbar hd-consbar", hidden: "" }, el("strong", {}, "Skeleton"),
+        el("div", { class: "row" }, el("span", { class: "hd-fl" }, "Skin"), q.skinSeg = el("div", { class: "seg", role: "radiogroup", "aria-label": "Skin" }, skinBtn("off", "Off"), skinBtn("ghost", "See-through"), skinBtn("solid", "Solid")),
+          consChk("runners", "Runners"), consChk("ends", "Stem and transom"), consChk("labels", "Labels")));
+      q.view.append(q.cam3, q.lightRow, q.consBar);                          // over the drawing on wide screens, below it on narrow ones
 
       q.grid = el("div", { class: "hd-grid" }, stage);
       root.replaceChildren(el("div", { class: "hd-app" }, bar, q.lib, q.grid));
@@ -1172,8 +1472,13 @@
       return el("label", { class: "hd-ls" }, el("span", {}, label), r, out);
     }
     function syncLight() {
-      q.lightRow.hidden = !(S.light.on && S.view === "3d");
+      q.lightRow.hidden = !(S.light.on && S.view === "3d"); if (q.consBar) q.consBar.hidden = S.view !== "frame";
       (q.lightSliders || []).forEach(([r, k, show]) => { r.value = String(S.light[k]); show(); });
+    }
+    function syncCons() {
+      if (!q.consBar) return;
+      q.skinSeg.querySelectorAll(".segb").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.k === S.cons.skin)));
+      q.consBar.querySelectorAll("input[data-k]").forEach((c) => { c.checked = !!S.cons[c.dataset.k]; });
     }
     function syncFold() {
       q.view.classList.toggle("folded", S.fold);
@@ -1211,7 +1516,7 @@
         el("div", { class: "hd-note" }, el("b", {}, "About this web version. "), "It is a separate, new implementation by HomeDrop, written from the published file format and manual. It is not made by or affiliated with Carlson Design, and no code from the original was used. Credit for the idea, the file format and thirty years of shared hull designs belongs to the original author."));
     }
     function spin() {
-      if (!S.spin || !root.isConnected || S.view !== "3d") { S.spin = false; return; }
+      if (!S.spin || !root.isConnected || !is3d(S.view)) { S.spin = false; return; }
       S.cam.yaw += 0.8; paint(); requestAnimationFrame(spin);
     }
     function selSet(i, inp) {
@@ -1222,17 +1527,39 @@
       HC.moveNode(S.h, S.sel.bh, S.sel.c, p[0], p[1], i === 2 ? p[2] : undefined);
       commit(); syncPanel(); redraw();
     }
-    function setView(v) {
-      S.view = v; S.spin = false;
-      const page = PAGES.some(([p]) => p === v);
-      q.main.hidden = page; q.page.hidden = !page; q.cam3.hidden = v !== "3d";
+    function stageOf(v) {
+      if (v === "about") return "help";
+      const cur = STAGES.find((s) => s.id === S.stage);
+      if (cur && cur.views.includes(v)) return cur.id;
+      return (STAGES.find((s) => s.views.includes(v)) || STAGES[0]).id;
+    }
+    function setStage(id) {
+      const st = STAGES.find((s) => s.id === id) || STAGES[0];
+      setView(st.views.includes(S.lastView[st.id]) ? S.lastView[st.id] : st.views[0], st.id);
+    }
+    /* each stage shows only its own cards */
+    function syncCards() {
+      let any = false;
+      (q.cards || []).forEach((c) => { const on = c.stage === S.stage && (!c.cond || c.cond()); c.el.hidden = !on; any = any || on; });
+      q.sideEl.hidden = !any;
+    }
+    function setView(v, stage) {
+      S.view = v; S.spin = false; S.stage = stage || stageOf(v);
+      if (S.stage !== "help") S.lastView[S.stage] = v;
+      const page = PAGES.some(([p]) => p === v), st = STAGES.find((s) => s.id === S.stage);
+      q.main.hidden = page; q.page.hidden = !page; q.cam3.hidden = !is3d(v);
+      q.tabs.hidden = !st;
+      if (st) { Object.entries(q.vbtn).forEach(([k, b]) => { b.hidden = !st.views.includes(k); }); st.views.forEach((k) => q.tabs.append(q.vbtn[k])); }
+      q.stageBar.querySelectorAll(".hd-stb[data-s]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.s === S.stage)));
+      q.histBtn.setAttribute("aria-selected", String(S.stage === "help"));
+      syncCards();
       (page ? q.grid : q.view).append(q.sideEl);                   // controls hover over the drawing; beside the page on the table pages
-      q.fold.hidden = page; q.view.classList.toggle("float", !page); syncLight(); syncFold();
+      q.fold.hidden = page || q.sideEl.hidden; q.view.classList.toggle("float", !page && !q.sideEl.hidden); syncLight(); syncFold(); syncCons();
       q.bhRow.hidden = v !== "section";
       q.hint.textContent = HINT[v];
       root.querySelectorAll(".hd-tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === v)));
       if (page) { q.sel.hidden = true; buildPage(); } else redraw();
-      try { localStorage.setItem("hd.hull.view", v); } catch { /* private mode */ }
+      try { localStorage.setItem("hd.hull.view", v); localStorage.setItem("hd.hull.stage", S.stage); } catch { /* private mode */ }
     }
 
     /* ---------- start ---------- */
@@ -1241,11 +1568,13 @@
     try { const pf = JSON.parse(localStorage.getItem("hd.hull.prefs") || "null"); if (pf && pf.pref) { S.pref = pf.pref; S.units = pf.units || S.units; S.wunit = pf.wunit || S.wunit; } } catch { /* no saved units */ }
     try {
       const d = JSON.parse(localStorage.getItem("hd.hull.draft") || "null");
-      if (d && d.text) start = { h: HC.parse(d.text), name: d.name, id: d.id, extra: { loads: d.loads, hullW: d.hullW, auto: d.auto, scale: d.scale } };
+      if (d && d.text) start = { h: HC.parse(d.text), name: d.name, id: d.id, extra: { loads: d.loads, hullW: d.hullW, auto: d.auto, scale: d.scale, build: d.build } };
     } catch { /* no draft */ }
     if (start) setHull(start.h, start.name, start.id, start.extra); else setHull(S.h, S.name);
     let v0 = "section"; try { v0 = localStorage.getItem("hd.hull.view") || "section"; } catch { /* ignore */ }
-    setView(VIEWS.concat(PAGES).some(([v]) => v === v0) ? v0 : "section");
+    if (v0 === "patterns") v0 = "panels";
+    let s0 = null; try { s0 = localStorage.getItem("hd.hull.stage"); } catch { /* ignore */ }
+    setView(VIEWS.concat(PAGES).some(([v]) => v === v0) ? v0 : "section", STAGES.some((s) => s.id === s0 && s.views.includes(v0)) ? s0 : undefined);
     const ro = new ResizeObserver(() => redraw()); ro.observe(q.main);
     q.thumbs = Object.values(q.thumb); q.thumbs.forEach((t) => ro.observe(t));
     const onKeyGlobal = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && root.contains(document.activeElement) && document.activeElement.tagName !== "INPUT") { e.preventDefault(); restore(S.pos + (e.shiftKey ? 1 : -1)); } };

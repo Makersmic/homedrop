@@ -559,7 +559,7 @@
     }
     if (d < -1e8) d = h;
     d += gap;
-    const turned = { pts: sh.pts.map((p) => [w - p[0], h - p[1] + d]), mk: sh.mk.map((m) => ({ a: [w - m.a[0], h - m.a[1] + d], b: [w - m.b[0], h - m.b[1] + d], label: m.label })) };
+    const turned = { cuts: (sh.cuts || []).map((s) => s.map((p) => [w - p[0], h - p[1] + d])), holes: (sh.holes || []).map((p) => [w - p[0], h - p[1] + d, p[2]]), slots: (sh.slots || []).map((s) => s.map((p) => [w - p[0], h - p[1] + d])), pts: sh.pts.map((p) => [w - p[0], h - p[1] + d]), mk: sh.mk.map((m) => ({ a: [w - m.a[0], h - m.a[1] + d], b: [w - m.b[0], h - m.b[1] + d], label: m.label })) };
     let top = -1e9; turned.pts.forEach((p) => { top = Math.max(top, p[1]); });
     return { shapes: [sh, turned], w, h: Math.max(h, top) };
   }
@@ -571,28 +571,32 @@
     const SW = o.sheetLen || 96, SH = o.sheetWid || 48, gap = o.gap == null ? 0.25 : o.gap, scarf = o.scarf == null ? 3 : o.scarf;
     const items = [];
     pieces.forEach((p, pi) => {
-      if (p.optional && !o.deck) return;
+      if ((p.optional && !o.deck) || p.stock) return;                       // stock strips are bought or cut separately
       let t = tightRect(p.poly).t;
       const frame = (tt) => {
         const c = Math.cos(tt), sn = Math.sin(tt), rot = (a) => [a[0] * c - a[1] * sn, a[0] * sn + a[1] * c];
         const pts = p.poly.map(rot), mk = (p.marks || []).map((m) => ({ a: rot(m.a), b: rot(m.b), label: m.label }));
+        const hl = (p.holes || []).map((q) => { const r = rot(q); return [r[0], r[1], q[2]]; }), sl = (p.slots || []).map((s) => s.map(rot)), ct = (p.cuts || []).map((s) => s.map(rot));
         let x0 = 1e9, y0 = 1e9; pts.forEach((a) => { x0 = Math.min(x0, a[0]); y0 = Math.min(y0, a[1]); });
         const sh = (a) => [a[0] - x0, a[1] - y0];
-        return { pts: pts.map(sh), mk: mk.map((m) => ({ a: sh(m.a), b: sh(m.b), label: m.label })) };
+        return { pts: pts.map(sh), mk: mk.map((m) => ({ a: sh(m.a), b: sh(m.b), label: m.label })), holes: hl.map((q) => [q[0] - x0, q[1] - y0, q[2]]), slots: sl.map((s) => s.map(sh)), cuts: ct.map((s) => s.map(sh)) };
       };
       let fr = frame(t), sz = polySize(fr.pts);
       if (sz[1] > sz[0]) { t += Math.PI / 2; fr = frame(t); sz = polySize(fr.pts); }
       const W = sz[0], k = W > SW + 1e-6 && SW > scarf + 1 ? Math.ceil(W / (SW - scarf)) : 1, qty = p.qty || 1;
       for (let j = 0; j < k; j++) {
-        let pts = fr.pts, mk = fr.mk;
+        let pts = fr.pts, mk = fr.mk, holes = fr.holes, slots = fr.slots, cuts = fr.cuts;
         if (k > 1) {
           const step = W / k, xa = j * step, xb = (j + 1) * step + (j < k - 1 ? scarf : 0);
           pts = clipX(fr.pts, xa, xb); if (pts.length < 3) continue;
           let y0 = 1e9; pts.forEach((a) => { y0 = Math.min(y0, a[1]); });
           pts = pts.map((a) => [a[0] - xa, a[1] - y0]);
+          holes = fr.holes.filter((q) => q[0] >= xa - 1e-6 && q[0] <= xb + 1e-6).map((q) => [q[0] - xa, q[1] - y0, q[2]]);
+          slots = fr.slots.filter((s) => { const c = s.reduce((t, q) => t + q[0], 0) / s.length; return c >= xa && c <= xb; }).map((s) => s.map((q) => [q[0] - xa, q[1] - y0]));
+          cuts = fr.cuts.filter((s) => { const c = s.reduce((t, q) => t + q[0], 0) / s.length; return c >= xa && c <= xb; }).map((s) => s.map((q) => [q[0] - xa, q[1] - y0]));
           mk = fr.mk.filter((m) => { const mx = (m.a[0] + m.b[0]) / 2; return mx >= xa && mx <= xb; }).map((m) => ({ a: [m.a[0] - xa, m.a[1] - y0], b: [m.b[0] - xa, m.b[1] - y0], label: m.label }));
         }
-        const [w, h] = polySize(pts), shape = { pts, mk };
+        const [w, h] = polySize(pts), shape = { pts, mk, holes, slots, cuts };
         const base = { pi, name: p.name, of: qty, part: j + 1, parts: k };
         let left = qty;
         if (qty >= 2 && p.kind === "strake") {
@@ -623,7 +627,7 @@
   }
   const itemName = (it) => it.name + (it.parts > 1 ? " part " + it.part + "/" + it.parts : "") + (it.of > 1 ? "  ×" + it.of : "");
   /* the shapes of one nested item in sheet coordinates: [{ poly, marks: [{a, b}] }] */
-  const itemShapes = (it) => it.shapes.map((sh) => ({ poly: sh.pts.map((p) => [p[0] + it.x, p[1] + it.y]), marks: sh.mk.map((m) => ({ a: [m.a[0] + it.x, m.a[1] + it.y], b: [m.b[0] + it.x, m.b[1] + it.y] })) }));
+  const itemShapes = (it) => it.shapes.map((sh) => ({ poly: sh.pts.map((p) => [p[0] + it.x, p[1] + it.y]), holes: (sh.holes || []).map((q) => [q[0] + it.x, q[1] + it.y, q[2]]), slots: (sh.slots || []).map((s) => s.map((q) => [q[0] + it.x, q[1] + it.y])), cuts: (sh.cuts || []).map((s) => s.map((q) => [q[0] + it.x, q[1] + it.y])), marks: sh.mk.map((m) => ({ a: [m.a[0] + it.x, m.a[1] + it.y], b: [m.b[0] + it.x, m.b[1] + it.y] })) }));
 
   /* ---------- export: SVG, DXF, offsets table ---------- */
   function svgSheet(sheet, SW, SH) {
@@ -633,6 +637,9 @@
       itemShapes(it).forEach((sh) => {
         s += '<polygon points="' + sh.poly.map((p) => p[0].toFixed(3) + "," + (SH - p[1]).toFixed(3)).join(" ") + '"/>';
         sh.marks.forEach((m) => { s += '<line x1="' + m.a[0].toFixed(3) + '" y1="' + (SH - m.a[1]).toFixed(3) + '" x2="' + m.b[0].toFixed(3) + '" y2="' + (SH - m.b[1]).toFixed(3) + '" stroke-dasharray="0.6 0.4"/>'; });
+        sh.holes.forEach((q) => { s += '<circle cx="' + q[0].toFixed(3) + '" cy="' + (SH - q[1]).toFixed(3) + '" r="' + (q[2] / 2).toFixed(3) + '" stroke="#c00"/>'; });
+        sh.cuts.forEach((sl) => { s += '<polygon points="' + sl.map((p) => p[0].toFixed(3) + "," + (SH - p[1]).toFixed(3)).join(" ") + '"/>'; });
+        sh.slots.forEach((sl) => { s += '<polygon points="' + sl.map((p) => p[0].toFixed(3) + "," + (SH - p[1]).toFixed(3)).join(" ") + '" stroke="#c00"/>'; });
         let cx = 0, cy = 0; sh.poly.forEach((p) => { cx += p[0]; cy += p[1]; }); cx /= sh.poly.length; cy /= sh.poly.length;
         s += '<text x="' + cx.toFixed(2) + '" y="' + (SH - cy).toFixed(2) + '" font-size="1.6" fill="#000" stroke="none" text-anchor="middle">' + esc(it.name + (it.parts > 1 ? " part " + it.part + "/" + it.parts : "")) + "</text>";
       });
@@ -654,6 +661,9 @@
       sh.items.forEach((it) => itemShapes(it).forEach((s2) => {
         poly("CUT", s2.poly.map((p) => [p[0] + ox, p[1]]), true);
         s2.marks.forEach((m) => poly("MARKS", [[m.a[0] + ox, m.a[1]], [m.b[0] + ox, m.b[1]]], false));
+        s2.cuts.forEach((sl) => poly("CUT", sl.map((p) => [p[0] + ox, p[1]]), true));
+        s2.slots.forEach((sl) => poly("SLOTS", sl.map((p) => [p[0] + ox, p[1]]), true));
+        s2.holes.forEach((q) => o.push("0", "CIRCLE", "8", "HOLES", "10", (q[0] + ox).toFixed(4), "20", q[1].toFixed(4), "30", "0", "40", (q[2] / 2).toFixed(4)));
       }));
     });
     o.push("0", "ENDSEC", "0", "EOF");
